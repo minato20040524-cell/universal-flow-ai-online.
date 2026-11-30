@@ -72,7 +72,7 @@ $(cap "NEVER." 9.1 9.98 $Y 96)$(cap "NEVER. LEFT." 10.04 10.8 $Y 96)$(cap "NEVER
 HOOK="drawtext=fontfile=$FONT:text='WAIT FOR ME!!':fontsize=88:fontcolor=white:box=1:boxcolor=0xE5262B:boxborderw=22:\
 shadowx=0:shadowy=8:shadowcolor=black@0.4:x=(w-tw)/2+6*sin(t*38):y=150+4*sin(t*29):enable='lt(t,2.5)',"
 
-# face-cam panel, 2-4 s: close-up render over a blurred patch of the path, white frame, slides in and out
+# face-cam panel, 2-4 s: close-up render over the park behind him (soft focus), white frame, slides in and out
 P0=2.0 P1=4.03
 PX="W-476+520*max(0\\,1-(t-$P0)/0.15)+520*max(0\\,(t-$P1+0.15)/0.15)"
 PANEL_LABEL="drawtext=fontfile=$FONT:text='● SPOONIE CAM':fontsize=30:fontcolor=white:box=1:boxcolor=0xE5262B:boxborderw=8:\
@@ -84,7 +84,7 @@ SHAKE="between(t,$HIT,$HIT+0.35)*(1-(t-$HIT)/0.35)"
 ffmpeg -v error -y -framerate 30 -i "$PLATE/p_%04d.jpg" -framerate 30 -i "$FRAMES/f_%04d.png" -i "$VOICE" -i "$TMP/sfx.wav" \
   -f lavfi -t $DUR -i "anoisesrc=color=pink:amplitude=0.03:seed=7" -framerate 30 -start_number 61 -i "$FC/fc_%04d.png" -filter_complex "\
 [0:v]trim=end_frame=302,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=58,format=yuv420p,split[plate][pbg];\
-[pbg]crop=600:600:240:1200,scale=420:420,gblur=sigma=10,eq=brightness=-0.04[bg];\
+[pbg]crop=760:760:160:560,scale=420:420,gblur=sigma=2.5[bg];\
 [5:v]format=rgba,scale=420:420,setpts=PTS+$P0/TB[fcs];\
 [bg][fcs]overlay=eof_action=pass,pad=436:436:8:8:white[panel];\
 [1:v]format=rgba,eq=contrast=0.96:saturation=0.95,gblur=sigma=0.6,split[sp][spglow];\
