@@ -299,5 +299,12 @@ if FRAME:
     r.filepath = f"{OUT}/test_{FRAME:04d}.png"
     bpy.ops.render.render(write_still=True)
 else:
-    r.filepath = f"{OUT}/f_"
-    bpy.ops.render.render(animation=True)
+    # one still per frame: an animation render ignores border changes made by the handler
+    for f in range(1, END + 1):
+        path = f"{OUT}/f_{f:04d}.png"
+        if os.path.exists(path):
+            continue  # resumable
+        scene.frame_set(f)
+        follow_spoonie(scene)
+        r.filepath = path
+        bpy.ops.render.render(write_still=True)
