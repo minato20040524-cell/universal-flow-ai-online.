@@ -1,11 +1,12 @@
 #!/bin/bash
 # Composites the Spoonie layer over the reversed park plate, with the user's narration, styled captions, SFX and grain.
-# Usage: assemble.sh PLATE_DIR FRAMES_DIR VOICE.wav OUT.mp4
+# Usage: assemble.sh PLATE_DIR FRAMES_DIR VOICE.wav OUT.mp4 FACECAM_DIR
+#   FACECAM_DIR: RGBA fc_0061.png..fc_0121.png from scene.py --facecam (the 2-4 s close-up panel)
 #   PLATE_DIR: p_0001.jpg.. (reversed plate, 30 fps)
 #   FRAMES_DIR: RGBA f_0001.png..f_0360.png and events.json from scene.py (footfall frames for the step SFX)
 # Plate: Pexels video 38867809 (park footpath walk), played in reverse, Pexels license. Credit it in the description.
 set -euo pipefail
-PLATE=$1 FRAMES=$2 VOICE=$3 OUT=$4
+PLATE=$1 FRAMES=$2 VOICE=$3 OUT=$4 FC=$5
 TMP=$(mktemp -d)
 FONT=/usr/share/fonts/opentype/inter/InterDisplay-Black.otf
 MARK=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf
@@ -30,6 +31,7 @@ sfx rise 0.8 "0.22*(random(0)*2-1)*(t/0.8)^2*(0.5+0.5*sin(2*PI*(8+30*t)*t))"
 sfx splat 0.3 "0.55*sin(2*PI*(150-320*t)*t)*exp(-16*t)+0.3*(random(0)*2-1)*exp(-30*t)"
 sfx clonk 0.25 "0.25*sin(2*PI*620*t)*exp(-22*t)+0.15*sin(2*PI*1410*t)*exp(-30*t)"
 sfx squeak 1.3 "0.12*sin(2*PI*(1500*t-500*t*t/1.3))*(0.6+0.4*sin(2*PI*11*t))*exp(-1.2*t)"  # skin on glass
+sfx pop 0.12 "0.4*sin(2*PI*(500+2500*t)*t)*exp(-30*t)"
 sfx bird 0.5 "0.06*sin(2*PI*(3200+900*sin(2*PI*18*t))*t)*if(lt(mod(t,0.16),0.09),1,0)*exp(-3*t)"
 
 EVENTS="whoosh 1 "
@@ -38,6 +40,7 @@ i=0; for f in $STEPS; do [ $((i % 2)) -eq 0 ] && EVENTS+="tapA $f " || EVENTS+="
 EVENTS+="scuff 187 whoa 188 skid 197 "
 for f in $(seq 216 14 244); do EVENTS+="huff $f "; done
 EVENTS+="ting 227 boing 272 rise 276 splat 302 clonk 303 squeak 312 "
+EVENTS+="pop 61 whoosh 117 "
 EVENTS+="bird 25 bird 95 bird 196 bird 250 "
 
 inputs=() filters="" n=0
@@ -69,17 +72,27 @@ $(cap "NEVER." 9.1 9.98 $Y 96)$(cap "NEVER. LEFT." 10.04 10.8 $Y 96)$(cap "NEVER
 HOOK="drawtext=fontfile=$FONT:text='WAIT FOR ME!!':fontsize=88:fontcolor=white:box=1:boxcolor=0xE5262B:boxborderw=22:\
 shadowx=0:shadowy=8:shadowcolor=black@0.4:x=(w-tw)/2+6*sin(t*38):y=150+4*sin(t*29):enable='lt(t,2.5)',"
 
+# face-cam panel, 2-4 s: close-up render over a blurred patch of the path, white frame, slides in and out
+P0=2.0 P1=4.03
+PX="W-476+520*max(0\\,1-(t-$P0)/0.15)+520*max(0\\,(t-$P1+0.15)/0.15)"
+PANEL_LABEL="drawtext=fontfile=$FONT:text='● SPOONIE CAM':fontsize=30:fontcolor=white:box=1:boxcolor=0xE5262B:boxborderw=8:\
+x=$PX+20:y=540:enable='between(t,$P0,$P1)',"
+
 # plate freezes at the hit; Spoonie layer softened toward the phone's sharpness; glow + shared grain;
 # a short shake when he hits the lens.
 SHAKE="between(t,$HIT,$HIT+0.35)*(1-(t-$HIT)/0.35)"
 ffmpeg -v error -y -framerate 30 -i "$PLATE/p_%04d.jpg" -framerate 30 -i "$FRAMES/f_%04d.png" -i "$VOICE" -i "$TMP/sfx.wav" \
-  -f lavfi -t $DUR -i "anoisesrc=color=pink:amplitude=0.03:seed=7" -filter_complex "\
-[0:v]trim=end_frame=302,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=58,format=yuv420p[plate];\
+  -f lavfi -t $DUR -i "anoisesrc=color=pink:amplitude=0.03:seed=7" -framerate 30 -start_number 61 -i "$FC/fc_%04d.png" -filter_complex "\
+[0:v]trim=end_frame=302,setpts=PTS-STARTPTS,tpad=stop_mode=clone:stop=58,format=yuv420p,split[plate][pbg];\
+[pbg]crop=600:600:240:1200,scale=420:420,gblur=sigma=10,eq=brightness=-0.04[bg];\
+[5:v]format=rgba,scale=420:420,setpts=PTS+$P0/TB[fcs];\
+[bg][fcs]overlay=eof_action=pass,pad=436:436:8:8:white[panel];\
 [1:v]format=rgba,eq=contrast=0.96:saturation=0.95,gblur=sigma=0.6,split[sp][spglow];\
 [spglow]gblur=sigma=12,colorchannelmixer=aa=0.12[glow];\
 [plate][sp]overlay=format=auto[c0];[c0][glow]overlay=format=auto,\
 crop=w=iw-32:h=ih-32:x='16+14*sin(t*95)*$SHAKE':y='16+14*cos(t*80)*$SHAKE',scale=1080:1920:flags=lanczos,\
-noise=alls=4:allf=t,\
+noise=alls=4:allf=t[base];\
+[base][panel]overlay=x=$PX:y=520:enable='between(t,$P0,$P1)',${PANEL_LABEL}\
 ${HOOK}${CAPS}\
 drawtext=fontfile=$MARK:text='spoonie':fontsize=34:fontcolor=white@0.6:x=(w-tw)/2:y=h-140,format=yuv420p[v];\
 [4:a]lowpass=f=900,volume=0.5[amb];[2:a]volume=1.0[vo];\

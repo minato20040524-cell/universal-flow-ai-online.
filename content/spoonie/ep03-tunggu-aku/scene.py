@@ -31,6 +31,7 @@ FPS = 30
 # 5.2 "Cardio..." 6.2 "was never his thing." 7.6 "So he found a shortcut." 9.1 "Never." 10.0 "Left." 10.9 "Behind."
 TIRED, STOP, SPRINT, LEAP, HIT = 157, 205, 245, 274, 302
 PLATE_END = HIT  # the camera "stops" when he lands on it: plate freezes from here
+FC_START, FC_END = 61, 121  # face-cam insert panel, 2-4 s
 END = 360  # 12 s, then the Short loops back to the opening sprint
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
@@ -293,7 +294,37 @@ scene.view_settings.view_transform = "Standard"
 r.use_persistent_data = False
 r.use_overwrite = False
 
-if FRAME:
+if "--facecam" in args:
+    # ep03 insert panel (2-4 s): a tiny camera runs just ahead of him, low and close, with handheld wobble
+    fc_data = bpy.data.cameras.new("facecam")
+    fc_data.lens, fc_data.clip_start = 20, 0.002
+    fc = bpy.data.objects.new("facecam", fc_data)
+    scene.collection.objects.link(fc)
+    head = Vector((0, 0, 0.72 * TALL))
+    for f in range(FC_START - 2, FC_END + 3):
+        pos = positions[f]
+        C = cam_frame(f)[0]
+        ahead = Vector((C.x - pos.x, C.y - pos.y, 0)).normalized()
+        side = Vector((ahead.y, -ahead.x, 0))
+        wob = Vector((0.003 * math.sin(f * 0.9), 0, 0.003 * math.sin(f * 1.3 + 1)))
+        fc.location = pos + head + 0.13 * ahead + 0.035 * side + Vector((0, 0, -0.01)) + wob
+        look = (pos + head - Vector((0, 0, 0.025))) - fc.location
+        fc.rotation_euler = look.to_track_quat("-Z", "Y").to_euler()
+        fc.rotation_euler.rotate_axis("Z", 0.04 * math.sin(f * 0.7))  # roll
+        fc.keyframe_insert("location", frame=f)
+        fc.keyframe_insert("rotation_euler", frame=f)
+    scene.camera = fc
+    bpy.app.handlers.frame_change_pre.remove(follow_spoonie)
+    r.use_border, r.use_motion_blur = False, False
+    r.resolution_x = r.resolution_y = 640
+    for f in range(FC_START, FC_END + 1):
+        path = f"{OUT}/fc_{f:04d}.png"
+        if os.path.exists(path):
+            continue
+        scene.frame_set(f)
+        r.filepath = path
+        bpy.ops.render.render(write_still=True)
+elif FRAME:
     scene.frame_set(FRAME)
     follow_spoonie(scene)
     r.filepath = f"{OUT}/test_{FRAME:04d}.png"
