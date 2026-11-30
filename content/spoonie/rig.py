@@ -27,6 +27,120 @@ def mat(name, color, rough=0.35, metal=0.0, transmission=0.0, coat=0.0, alpha=1.
     return m
 
 
+# toy-surface presets: colour mottling, roughness variation, micro bump, subsurface, edge wear, cavity dirt
+SURFACES = {
+    "vinyl":   dict(mottle=0.10, rvar=0.22, bump=0.3, bump_scale=140, sss=0.12, wear=0.16, dirt=0.45),
+    "plastic": dict(mottle=0.08, rvar=0.25, bump=0.3, bump_scale=120, sss=0.05, wear=0.25, dirt=0.40),
+    "leaf":    dict(mottle=0.18, rvar=0.10, bump=0.06, bump_scale=90, sss=0.35, wear=0.0, dirt=0.15),
+    "metal":   dict(mottle=0.03, rvar=0.20, bump=0.03, bump_scale=400, sss=0.0, wear=0.0, dirt=0.35, brushed=True),
+    "gloss":   dict(mottle=0.02, rvar=0.10, bump=0.01, bump_scale=300, sss=0.0, wear=0.0, dirt=0.10),
+}
+
+
+def surface(m, kind, unit=1.0):
+    """Replace a flat material colour with a procedural, real-toy surface (Cycles: uses Bevel and AO nodes).
+
+    unit: world metres per rig unit (the root scale), so bevel/AO/subsurface distances match the toy's size."""
+    p = SURFACES[kind]
+    nt = m.node_tree
+    N, L = nt.nodes, nt.links
+    bsdf = N["Principled BSDF"]
+    base = tuple(bsdf.inputs["Base Color"].default_value)
+    rough = bsdf.inputs["Roughness"].default_value
+
+    def node(t, **kw):
+        n = N.new(t)
+        for k, v in kw.items():
+            setattr(n, k, v)
+        return n
+
+    def rgba(n, i):  # i-th colour socket of a Mix node
+        return [s for s in n.inputs if s.type == "RGBA"][i]
+
+    coord = node("ShaderNodeTexCoord").outputs["Object"]
+    if p.get("brushed"):
+        stretch = node("ShaderNodeMapping")
+        stretch.inputs["Scale"].default_value = (1, 1, 60)
+        L.new(coord, stretch.inputs["Vector"])
+        coord = stretch.outputs["Vector"]
+
+    def noise(scale, detail=6):
+        n = node("ShaderNodeTexNoise")
+        n.inputs["Scale"].default_value, n.inputs["Detail"].default_value = scale, detail
+        L.new(coord, n.inputs["Vector"])
+        return n.outputs["Fac"]
+
+    # colour: large soft mottling, darkened in cavities (AO) and lightened where edges are worn (bevel mask)
+    mot = node("ShaderNodeMix", data_type="RGBA", blend_type="OVERLAY")
+    mot.inputs["Factor"].default_value = p["mottle"] * 3
+    rgba(mot, 0).default_value = base
+    contrast = node("ShaderNodeMapRange")  # raw noise sits around 0.5: stretch it so the mottling shows
+    contrast.inputs["From Min"].default_value, contrast.inputs["From Max"].default_value = 0.35, 0.65
+    L.new(noise(4), contrast.inputs["Value"])
+    L.new(contrast.outputs["Result"], rgba(mot, 1))
+    col = mot.outputs[2]
+    if p["wear"]:
+        bev = node("ShaderNodeBevel")
+        bev.inputs["Radius"].default_value = 0.04 * unit
+        geo = node("ShaderNodeNewGeometry")
+        dot = node("ShaderNodeVectorMath", operation="DOT_PRODUCT")
+        L.new(bev.outputs["Normal"], dot.inputs[0])
+        L.new(geo.outputs["Normal"], dot.inputs[1])
+        edge = node("ShaderNodeMapRange")
+        edge.inputs["From Min"].default_value, edge.inputs["From Max"].default_value = 0.97, 0.995
+        edge.inputs["To Min"].default_value, edge.inputs["To Max"].default_value = p["wear"], 0.0
+        L.new(dot.outputs["Value"], edge.inputs["Value"])
+        chip = node("ShaderNodeMath", operation="MULTIPLY")
+        L.new(edge.outputs["Result"], chip.inputs[0])
+        L.new(noise(30, 10), chip.inputs[1])
+        worn = node("ShaderNodeMix", data_type="RGBA", blend_type="SCREEN")
+        L.new(chip.outputs["Value"], worn.inputs["Factor"])
+        L.new(col, rgba(worn, 0))
+        rgba(worn, 1).default_value = (0.9, 0.88, 0.82, 1)
+        col = worn.outputs[2]
+    ao = node("ShaderNodeAmbientOcclusion")
+    ao.inputs["Distance"].default_value = 0.15 * unit
+    cav = node("ShaderNodeMapRange")
+    cav.inputs["To Min"].default_value, cav.inputs["To Max"].default_value = p["dirt"], 0.0
+    L.new(ao.outputs["AO"], cav.inputs["Value"])
+    dirt = node("ShaderNodeMix", data_type="RGBA", blend_type="MULTIPLY")
+    L.new(cav.outputs["Result"], dirt.inputs["Factor"])
+    L.new(col, rgba(dirt, 0))
+    rgba(dirt, 1).default_value = (0.35, 0.3, 0.25, 1)
+    # dust specks: tiny pale dots that survive the denoiser
+    vor = node("ShaderNodeTexVoronoi")
+    vor.inputs["Scale"].default_value = 45
+    L.new(coord, vor.inputs["Vector"])
+    speck = node("ShaderNodeMapRange")
+    speck.inputs["From Min"].default_value, speck.inputs["From Max"].default_value = 0.0, 0.06
+    speck.inputs["To Min"].default_value, speck.inputs["To Max"].default_value = p["dirt"] * 0.8, 0.0
+    L.new(vor.outputs["Distance"], speck.inputs["Value"])
+    dust = node("ShaderNodeMix", data_type="RGBA", blend_type="MIX")
+    L.new(speck.outputs["Result"], dust.inputs["Factor"])
+    L.new(dirt.outputs[2], rgba(dust, 0))
+    rgba(dust, 1).default_value = (0.8, 0.78, 0.72, 1)
+    L.new(dust.outputs[2], bsdf.inputs["Base Color"])
+
+    # roughness: smudges and fingerprints
+    rmap = node("ShaderNodeMapRange")
+    rmap.inputs["To Min"].default_value = max(0.02, rough - p["rvar"])
+    rmap.inputs["To Max"].default_value = min(1.0, rough + p["rvar"])
+    L.new(noise(14, 8), rmap.inputs["Value"])
+    L.new(rmap.outputs["Result"], bsdf.inputs["Roughness"])
+
+    # micro surface: orange-peel bump
+    bump = node("ShaderNodeBump")
+    bump.inputs["Strength"].default_value = p["bump"]
+    L.new(noise(p["bump_scale"], 4), bump.inputs["Height"])
+    L.new(bump.outputs["Normal"], bsdf.inputs["Normal"])
+
+    if p["sss"]:
+        bsdf.inputs["Subsurface Weight"].default_value = p["sss"]
+        bsdf.inputs["Subsurface Radius"].default_value = (0.3, 0.15, 0.08)
+        bsdf.inputs["Subsurface Scale"].default_value = 0.05 * unit
+    return m
+
+
 def finish(obj, material, parent=None, loc=(0, 0, 0), bevel=0.0, smooth=True):
     bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
     if material:
@@ -128,8 +242,10 @@ def key(obj, frame, **props):
 
 
 # ---------- character ----------
-def build_spoonie(scene):
-    """Builds Spoonie at the origin; returns a dict of the animatable parts."""
+def build_spoonie(scene, real=False, unit=1.0):
+    """Builds Spoonie at the origin; returns a dict of the animatable parts.
+
+    real=True gives him a real vinyl-toy surface (Cycles only); unit = metres per rig unit (his root scale)."""
     cream = mat("cream", (0.86, 0.78, 0.6), 0.3, coat=0.3)
     teal = mat("teal", (0.02, 0.32, 0.3), 0.3, coat=0.3)
     orange = mat("orange", (1.0, 0.33, 0.02), 0.35)
@@ -138,6 +254,10 @@ def build_spoonie(scene):
     green = mat("green", (0.12, 0.5, 0.06), 0.4)
     blush = mat("blush", (0.95, 0.42, 0.38), 0.6)
     steel = mat("steel", (0.8, 0.8, 0.82), 0.2, metal=1.0)
+    if real:
+        for m, kind in ((cream, "vinyl"), (teal, "vinyl"), (orange, "plastic"), (white, "gloss"),
+                        (black, "gloss"), (green, "leaf"), (blush, "vinyl"), (steel, "metal")):
+            surface(m, kind, unit)
     sweat_mat = mat("sweat", (0.45, 0.75, 1.0), 0.05, coat=1.0)
 
     root = empty(scene, "spoonie")  # position, heading, hops

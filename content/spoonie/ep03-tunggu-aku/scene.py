@@ -70,8 +70,19 @@ ground.is_shadow_catcher = True
 world = bpy.data.worlds.new("world")
 scene.world = world
 world.use_nodes = True
-world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.78, 0.82, 0.86, 1)  # grey sky
-world.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.1
+# environment = the plate itself wrapped around him, so his glossy vinyl reflects the real trees, sky and path
+env = world.node_tree.nodes.new("ShaderNodeTexEnvironment")
+env.image = bpy.data.images.load(os.path.join(os.path.dirname(os.path.abspath(CAMS)), "plate", "p_0150.jpg"))
+# only reflections see the plate; diffuse light stays the neutral overcast grey (else he turns olive green)
+wn, wl = world.node_tree.nodes, world.node_tree.links
+path = wn.new("ShaderNodeLightPath")
+wmix = wn.new("ShaderNodeMix")
+wmix.data_type = "RGBA"
+wl.new(path.outputs["Is Glossy Ray"], wmix.inputs["Factor"])
+[s for s in wmix.inputs if s.type == "RGBA"][0].default_value = (0.78, 0.82, 0.86, 1)
+wl.new(env.outputs["Color"], [s for s in wmix.inputs if s.type == "RGBA"][1])
+wl.new(wmix.outputs[2], wn["Background"].inputs["Color"])
+wn["Background"].inputs["Strength"].default_value = 1.1
 sky = bpy.data.lights.new("sky_soft", "AREA")
 sky.energy, sky.size, sky.color = 60, 8, (0.95, 0.97, 1.0)
 sky_obj = bpy.data.objects.new("sky_soft", sky)
@@ -79,10 +90,10 @@ scene.collection.objects.link(sky_obj)
 sky_obj.location = (0, -2, 6)
 
 # ---------- Spoonie, toy-sized (16 cm: at 10 cm he was a speck on a phone screen) ----------
-sp = rig.build_spoonie(scene)
 TALL = 0.16
 K_SIZE = TALL / 0.10  # the motion below was tuned for a 10 cm Spoonie
 SCALE = TALL / 2.4
+sp = rig.build_spoonie(scene, real=True, unit=SCALE)
 sp["root"].scale = (SCALE,) * 3
 HEAD_UP = 1.74 * SCALE  # head centre above the feet
 
