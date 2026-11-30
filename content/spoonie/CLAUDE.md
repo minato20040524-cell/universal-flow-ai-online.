@@ -10,3 +10,5 @@
 - Credit Pexels footage (videographer + video id) in assemble.sh and in the video description.
 - Narration: send the user the narration text first; they record the voice and send it back; only then
   build and time the video to their recording.
+- Hook: Spoonie must be on screen and moving in frame 1, with a curiosity hook in the first 1-2 s
+  (ep02 opened on an empty mug for 1.7 s and only 18% of viewers stayed). No empty establishing shots.
