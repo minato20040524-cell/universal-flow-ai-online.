@@ -163,6 +163,8 @@ def ground_speed(f):
 
 
 phase = 0.0
+STUMBLE = 186  # "was never his thing": tired legs catch the ground, he nearly face-plants
+steps, smooth_speed, prev_speed, last_contact = [], 0.0, 0.0, 0
 BLINKS = [40, 140, 220, 262, HIT + 12]
 REST = {1: (0, -0.08, 0), -1: (0, 0.08, 0)}
 for f in range(1, END + 1):
@@ -175,11 +177,22 @@ for f in range(1, END + 1):
     stride = 0.09 * K_SIZE  # metres per full leg cycle at a sprint
     phase += 2 * math.pi * speed / stride / FPS
     amt = min(1.0, speed / 0.5)
+    smooth_speed = 0.8 * smooth_speed + 0.2 * speed
+    accel = (smooth_speed - prev_speed) * FPS  # m/s^2: drives lean and head lag
+    prev_speed = smooth_speed
+    contact = running and int(phase / math.pi) != last_contact  # a foot hits the ground
+    if contact:
+        last_contact = int(phase / math.pi)
+        steps.append(f)
     name = face_at(f)
 
     flying = LEAP < f <= HIT
     on_lens = f > HIT
-    lean = 0.28 * amt if running else 0.0
+    lean = (0.28 * amt if running else 0.0) + max(-0.3, min(0.3, 0.12 * accel))  # brakes lean back
+    trip = 0.0
+    if 0 <= f - STUMBLE < 16:
+        trip = math.sin(math.pi * (f - STUMBLE) / 16) * math.exp(-(f - STUMBLE) / 10)
+        lean += 0.55 * trip
     pant = 0.0
     if STOP < f < SPRINT:  # panting: shoulders heave
         pant = 0.06 * abs(math.sin(f * 0.45))
@@ -193,6 +206,8 @@ for f in range(1, END + 1):
     key(sp["root"], f, location=pos + Vector((0, 0, bounce)), rotation_euler=(lean - tilt_back, 0, yaw))
 
     squash = (1, 1, 1 + pant * 0.3)
+    if contact and not (flying or on_lens):
+        squash = (1.05, 1.05, 0.92)  # weight lands on the foot
     if f in range(HIT, HIT + 4):
         squash = (1.25, 0.45, 1.25)  # splat on the glass
     elif on_lens:
@@ -206,7 +221,9 @@ for f in range(1, END + 1):
     for side in (-1, 1):
         swing = math.sin(phase + (0 if side > 0 else math.pi))
         key(sp["legs"][side], f, rotation_euler=(0.9 * swing * amt if not flying else -0.6, 0, 0))
-        if flying or on_lens:
+        if trip > 0.05:
+            arm = (-2.2 * trip - 0.4, -side * 1.2 * trip, 0)  # arms fling out to catch his balance
+        elif flying or on_lens:
             arm = (-2.6, -side * 0.9, 0)  # arms spread like a flying squirrel
         elif running:
             arm = (-0.9 * swing * amt - 0.2, REST[side][1], 0)
@@ -220,9 +237,23 @@ for f in range(1, END + 1):
             blink = (1.0, 0.15, 0.15, 0.6)[f - b]
     rig.pose_face(sp, f, name, look=(0, 0.1), blink=blink)
     jitter = (0.04 * wobble(f, 1.7), 0, 0.03 * wobble(f, 1.3, 2)) if name == "panic" else (0, 0, 0)
-    key(sp["head"], f, rotation_euler=add((0.15 * amt, 0, 0), jitter))
+    head_lag = -max(-0.25, min(0.25, 0.1 * accel))  # head trails the body's speed changes
+    droop = 0.0
+    if TIRED < f < SPRINT:  # head hangs and nods with each breath
+        droop = 0.18 * min(1, (f - TIRED) / 20) + (0.08 * math.sin(f * 0.45) if f > STOP else 0)
+    key(sp["head"], f, rotation_euler=add((0.15 * amt + head_lag + droop - 0.3 * trip, 0, 0), jitter))
     amp = {"worried": 0.25, "panic": 0.45, "shock": 0.35}.get(name, 0.05)
     key(sp["sprout"], f, rotation_euler=(0.5 * amt, amp * wobble(f, 2.4 if amp > 0.1 else 0.15), 0))
+
+# events for assemble.sh: footfalls sync the step SFX
+os.makedirs(OUT, exist_ok=True)
+json.dump({"steps": steps, "stumble": STUMBLE, "stop": STOP, "sprint": SPRINT, "leap": LEAP, "hit": HIT,
+           "end": END}, open(os.path.join(OUT, "events.json"), "w"))
+
+# overcast key light stays over his shoulder wherever he is, so the contact shadow never swings around
+for f in range(1, END + 1):
+    sky_obj.location = positions[f] + Vector((0.4, 0.6, 6))
+    sky_obj.keyframe_insert("location", frame=f)
 
 # ---------- render border follows Spoonie ----------
 r = scene.render
