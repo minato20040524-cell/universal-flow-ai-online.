@@ -52,8 +52,8 @@ gblur=sigma=0.7,split[sp][spglow];\
 [spglow]gblur=sigma=12,colorchannelmixer=aa=0.18[glow];\
 [0:v][sp]overlay=format=auto[comp0];[comp0][glow]overlay=format=auto,\
 noise=alls=4:allf=t,\
-drawtext=fontfile=$FONT:text='KETIKA TEHNYA':fontsize=70:fontcolor=white:borderw=7:bordercolor=black:x=(w-tw)/2:y=150:enable='lt(t,2.5)',\
-drawtext=fontfile=$FONT:text='MASIH PANAS':fontsize=70:fontcolor=white:borderw=7:bordercolor=black:x=(w-tw)/2:y=240:enable='lt(t,2.5)',\
+drawtext=fontfile=$FONT:text='WHEN THE TEA':fontsize=70:fontcolor=white:borderw=7:bordercolor=black:x=(w-tw)/2:y=150:enable='lt(t,2.5)',\
+drawtext=fontfile=$FONT:text='IS STILL HOT':fontsize=70:fontcolor=white:borderw=7:bordercolor=black:x=(w-tw)/2:y=240:enable='lt(t,2.5)',\
 drawtext=fontfile=$FONT:text='spoonie':fontsize=34:fontcolor=white@0.6:x=(w-tw)/2:y=h-140,format=yuv420p[v];\
 [0:a]volume=0.8[amb];[amb][2:a]amix=inputs=2:normalize=0,alimiter=limit=0.9[a]" \
   -map "[v]" -map "[a]" -t $DUR -c:v libx264 -crf 18 -c:a aac -b:a 160k "$OUT"
