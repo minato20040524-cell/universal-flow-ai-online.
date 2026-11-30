@@ -1,4 +1,4 @@
-"""Spoonie ep03 "Wait For Me!": a 10 cm Spoonie chases a retreating real camera down a park path.
+"""Spoonie ep03 "Wait For Me!": a 16 cm Spoonie chases a retreating real camera down a park path.
 
 The plate is Pexels 38867809 played in reverse; cams.json comes from track.py (one solved camera per
 frame). Renders RGBA frames (Spoonie + soft contact shadow) for assemble.sh. The render border follows
@@ -25,10 +25,13 @@ SAMPLES = int(args[args.index("--samples") + 1]) if "--samples" in args else 24
 
 data = json.load(open(CAMS))
 cams = data["cams"]
-PLATE_END = len(cams)  # 327
-HOLD = 45  # freeze-frame tail with Spoonie on the lens
-END = PLATE_END + HOLD
 FPS = 30
+# beats, timed to the user's narration (voice.wav, 11.4 s); frame = 30*t + 1
+# 0.1 "Spoonie has one rule..." 1.8 "never get left behind." 3.3 "Tiny legs." 4.3 "Big dreams."
+# 5.2 "Cardio..." 6.2 "was never his thing." 7.6 "So he found a shortcut." 9.1 "Never." 10.0 "Left." 10.9 "Behind."
+TIRED, STOP, SPRINT, LEAP, HIT = 157, 205, 245, 274, 302
+PLATE_END = HIT  # the camera "stops" when he lands on it: plate freezes from here
+END = 360  # 12 s, then the Short loops back to the opening sprint
 
 bpy.ops.wm.read_factory_settings(use_empty=True)
 scene = bpy.context.scene
@@ -75,15 +78,16 @@ sky_obj = bpy.data.objects.new("sky_soft", sky)
 scene.collection.objects.link(sky_obj)
 sky_obj.location = (0, -2, 6)
 
-# ---------- Spoonie, 10 cm tall ----------
+# ---------- Spoonie, toy-sized (16 cm: at 10 cm he was a speck on a phone screen) ----------
 sp = rig.build_spoonie(scene)
-SCALE = 0.10 / 2.4
+TALL = 0.16
+K_SIZE = TALL / 0.10  # the motion below was tuned for a 10 cm Spoonie
+SCALE = TALL / 2.4
 sp["root"].scale = (SCALE,) * 3
 HEAD_UP = 1.74 * SCALE  # head centre above the feet
 
-# distance from the camera's ground point along its view direction, and the beats
-STAND, NOTICE, RUN, TIRED, STOP, LEAP, HIT = 1, 40, 55, 190, 245, 300, PLATE_END
-dist = Track(1.9).add(NOTICE, 2.25, "linear").add(RUN + 10, 2.35).add(TIRED, 2.5, "linear")
+# distance from the camera's ground point along its view direction; he is already sprinting in frame 1 (hook)
+dist = Track(1.35).add(60, 1.65).add(TIRED, 2.2, "linear")  # close and big in frame 1, then falls behind
 
 
 def ground_basis(f):
@@ -97,9 +101,7 @@ def ground_basis(f):
 positions = {}
 for f in range(1, LEAP + 1):
     G, g_fwd, g_right = ground_basis(f)
-    if f <= STAND + NOTICE - 1:
-        p = positions.get(1) or (G + g_fwd * 1.9 + g_right * 0.05)  # stands still while the camera starts
-    elif f <= TIRED:
+    if f <= TIRED:
         p = G + g_fwd * dist.at(f) + g_right * (0.05 + 0.04 * math.sin(f * 0.05))
     elif f <= STOP:
         t = (f - TIRED) / (STOP - TIRED)
@@ -108,7 +110,7 @@ for f in range(1, LEAP + 1):
         step = (G - prev)
         step.z = 0
         p = prev + step.normalized() * speed / FPS
-    elif f < LEAP - 12:
+    elif f < SPRINT:
         p = positions[f - 1]  # stopped, panting
     else:
         prev = positions[f - 1]
@@ -120,21 +122,21 @@ for f in range(1, LEAP + 1):
 # leap: parabola from the take-off point to just in front of the lens
 P0 = positions[LEAP]
 C_hit, right_hit, down_hit, fwd_hit = cam_frame(HIT)
-LENS = C_hit + fwd_hit * 0.06 - down_hit * 0.0  # head centre lands here
+LENS = C_hit + fwd_hit * 0.06 * K_SIZE  # head centre lands here
 for f in range(LEAP + 1, END + 1):
     if f <= HIT:
         t = (f - LEAP) / (HIT - LEAP)
         target = LENS - Vector((0, 0, HEAD_UP))  # root so that the head meets the lens
         p = P0.lerp(target, EASES["in"](t)) + Vector((0, 0, 0.45 * math.sin(math.pi * t) * (1 - t)))
     else:
-        slide = EASES["in"](min(1, (f - HIT) / HOLD)) * 0.025
+        slide = EASES["in"](min(1, (f - HIT) / (END - HIT))) * 0.025 * K_SIZE
         p = LENS - Vector((0, 0, HEAD_UP)) + down_hit * slide
     positions[f] = Vector(p)
 
 # ---------- performance ----------
-FACE_TIMELINE = [(1, "neutral"), (NOTICE + 2, "shock"), (RUN, "panic"), (95, "smug"), (TIRED, "worried"),
-                 (TIRED + 25, "panic"), (STOP + 10, "deadpan"), (LEAP - 22, "smug"), (LEAP, "shock"),
-                 (HIT, "deadpan"), (HIT + 22, "smug")]
+FACE_TIMELINE = [(1, "panic"), (54, "shock"), (68, "panic"), (101, "smug"), (TIRED, "worried"),
+                 (186, "panic"), (STOP + 8, "deadpan"), (227, "smug"), (LEAP, "shock"),
+                 (HIT, "deadpan"), (326, "smug")]
 
 
 def face_at(f):
@@ -150,7 +152,7 @@ def ground_speed(f):
 
 
 phase = 0.0
-BLINKS = [25, 120, 230, 270, HIT + 12]
+BLINKS = [40, 140, 220, 262, HIT + 12]
 REST = {1: (0, -0.08, 0), -1: (0, 0.08, 0)}
 for f in range(1, END + 1):
     pos = positions[f]
@@ -159,7 +161,7 @@ for f in range(1, END + 1):
     yaw = math.atan2(to_cam.x, -to_cam.y)  # front (-y) faces the camera
     speed = ground_speed(f)
     running = speed > 0.05
-    stride = 0.09  # metres per full leg cycle at a sprint
+    stride = 0.09 * K_SIZE  # metres per full leg cycle at a sprint
     phase += 2 * math.pi * speed / stride / FPS
     amt = min(1.0, speed / 0.5)
     name = face_at(f)
@@ -168,7 +170,7 @@ for f in range(1, END + 1):
     on_lens = f > HIT
     lean = 0.28 * amt if running else 0.0
     pant = 0.0
-    if STOP < f < LEAP - 12:  # panting: shoulders heave
+    if STOP < f < SPRINT:  # panting: shoulders heave
         pant = 0.06 * abs(math.sin(f * 0.45))
     tilt_back = 0.0
     if on_lens:
@@ -176,7 +178,7 @@ for f in range(1, END + 1):
         look = -fwd_hit
         yaw = math.atan2(look.x, -look.y)
         tilt_back = math.atan2(-fwd_hit.z, math.hypot(fwd_hit.x, fwd_hit.y))
-    bounce = abs(math.sin(phase)) * 0.006 * amt
+    bounce = abs(math.sin(phase)) * 0.006 * K_SIZE * amt
     key(sp["root"], f, location=pos + Vector((0, 0, bounce)), rotation_euler=(lean - tilt_back, 0, yaw))
 
     squash = (1, 1, 1 + pant * 0.3)
@@ -195,8 +197,6 @@ for f in range(1, END + 1):
         key(sp["legs"][side], f, rotation_euler=(0.9 * swing * amt if not flying else -0.6, 0, 0))
         if flying or on_lens:
             arm = (-2.6, -side * 0.9, 0)  # arms spread like a flying squirrel
-        elif STAND <= f < NOTICE and side == 1:
-            arm = (-2.8, 0.2 * math.sin(f * 0.6), 0)  # waving at the camera
         elif running:
             arm = (-0.9 * swing * amt - 0.2, REST[side][1], 0)
         else:
@@ -220,7 +220,8 @@ r = scene.render
 def follow_spoonie(scn, *_):
     f = scn.frame_current
     pos = positions[min(max(f, 1), END)]
-    pts = [pos + Vector((dx, dy, dz)) for dx in (-0.12, 0.12) for dy in (-0.12, 0.12) for dz in (0, 0.13)]
+    e = 0.12 * K_SIZE
+    pts = [pos + Vector((dx, dy, dz)) for dx in (-e, e) for dy in (-e, e) for dz in (0, 1.3 * TALL)]
     co = [world_to_camera_view(scn, cam, p) for p in pts]
     xs = [c.x for c in co if c.z > 0]
     ys = [c.y for c in co if c.z > 0]
