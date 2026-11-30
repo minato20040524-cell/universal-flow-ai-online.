@@ -184,11 +184,31 @@ for side in (-1, 1):
 head = empty("head", spoonie, (0, 0, 1.38))
 box("skull", (0.82, 0.72, 0.68), CREAM, head, (0, 0, 0.36), bevel=0.12)
 EYE_Y = -0.37
-ball("eyeL", (0.17, 0.05, 0.17), WHITE, head, (-0.17, EYE_Y, 0.46))
-ball("eyeR", (0.1, 0.04, 0.1), WHITE, head, (0.2, EYE_Y, 0.42))
+eyes = [
+    ball("eyeL", (0.17, 0.05, 0.17), WHITE, head, (-0.17, EYE_Y, 0.46)),
+    ball("eyeR", (0.1, 0.04, 0.1), WHITE, head, (0.2, EYE_Y, 0.42)),
+]
 pupil_l = ball("pupilL", (0.075, 0.03, 0.075), BLACK, head, (-0.15, EYE_Y - 0.04, 0.44))
 pupil_r = ball("pupilR", (0.045, 0.02, 0.045), BLACK, head, (0.21, EYE_Y - 0.03, 0.41))
-box("mouth", (0.3, 0.02, 0.035), MOUTH, head, (0.02, -0.365, 0.21), bevel=0.01)
+FACE_Y = -0.365
+mouths = {
+    "line": box("mouth", (0.3, 0.02, 0.035), MOUTH, head, (0.02, FACE_Y, 0.21), bevel=0.01),
+    "o": ball("mouth_o", (0.07, 0.02, 0.08), MOUTH, head, (0.02, FACE_Y, 0.15)),
+    "bigO": ball("mouth_bigO", (0.12, 0.02, 0.14), MOUTH, head, (0.02, FACE_Y, 0.1)),
+}
+for name, sign in (("smile", 1), ("sad", -1)):  # U (or upside-down U) from three bars
+    m = empty(f"mouth_{name}", head, (0.02, FACE_Y, 0.19))
+    box(f"{name}_mid", (0.16, 0.02, 0.035), MOUTH, m, (0, 0, -0.02 * sign), bevel=0.01)
+    for side in (-1, 1):
+        bar = box(f"{name}_end{side}", (0.09, 0.02, 0.035), MOUTH, m, (side * 0.11, 0, 0.005 * sign), bevel=0.01)
+        bar.rotation_euler = (0, -side * sign * 0.6, 0)
+    mouths[name] = m
+BROW_Z = {-1: 0.665, 1: 0.565}
+brows = {
+    -1: box("browL", (0.2, 0.02, 0.04), MOUTH, head, (-0.17, FACE_Y, BROW_Z[-1]), bevel=0.01),
+    1: box("browR", (0.14, 0.02, 0.035), MOUTH, head, (0.2, FACE_Y, BROW_Z[1]), bevel=0.01),
+}
+sweat = ball("sweat", (0.04, 0.03, 0.06), mat("sweat", (0.45, 0.75, 1.0), 0.05), head, (0.43, -0.2, 0.55))
 box("tooth", (0.07, 0.02, 0.07), WHITE, head, (0.0, -0.37, 0.165), bevel=0.01)
 ball("blushL", (0.08, 0.01, 0.05), BLUSH, head, (-0.3, -0.36, 0.28))
 ball("blushR", (0.08, 0.01, 0.05), BLUSH, head, (0.3, -0.36, 0.28))
@@ -351,6 +371,41 @@ key(snail, 330, location=(0.8, -0.02, 0))
 key(snail, 380, location=(0.62, -0.85, 0))
 key(blobs[EATEN], 380, scale=(1.3, 1.3, 0.6))
 key(blobs[EATEN], 420, scale=(0, 0, 0))
+
+# ---------- facial expressions (snap like swappable 2D faces) ----------
+# name: mouth, (browL rot, browR rot), (browL lift, browR lift), pupil scale, eye scale, sweat
+EXPRESSIONS = {
+    "neutral": ("line", (0, 0), (0, 0), 1.0, 1.0, False),
+    "worried": ("o", (-0.35, 0.35), (0.02, 0.02), 0.8, 1.0, False),
+    "panic": ("bigO", (-0.45, 0.45), (0.04, 0.04), 0.55, 1.1, True),
+    "relief": ("smile", (0, 0), (0.01, 0.01), 1.0, 1.0, True),
+    "smug": ("smile", (0.25, 0), (-0.02, 0.06), 1.0, 1.0, False),
+    "shock": ("bigO", (0, 0), (0.08, 0.08), 0.4, 1.25, False),
+    "deadpan": ("line", (0, 0), (-0.01, -0.01), 1.0, 1.0, False),
+    "sad": ("sad", (-0.35, 0.35), (0.02, 0.02), 1.0, 1.0, False),
+}
+FACE_TIMELINE = [(1, "neutral"), (46, "worried"), (62, "panic"), (200, "relief"), (238, "smug"),
+                 (262, "shock"), (300, "deadpan"), (350, "sad")]
+
+def set_face(frame, name):
+    mouth, rot, lift, pupil, eye, sweaty = EXPRESSIONS[name]
+    for mname, obj in mouths.items():
+        key(obj, frame, scale=(1, 1, 1) if mname == mouth else (0, 0, 0))
+    for i, side in enumerate((-1, 1)):
+        key(brows[side], frame, rotation_euler=(0, rot[i], 0),
+            location=(brows[side].location.x, FACE_Y, BROW_Z[side] + lift[i]))
+    for obj in (pupil_l, pupil_r):
+        key(obj, frame, scale=(pupil, 1, pupil))  # keep depth so pupils stay in front of the eye
+    for obj in eyes:
+        key(obj, frame, scale=(eye, 1, eye))
+    key(sweat, frame, scale=(1, 1, 1) if sweaty else (0, 0, 0))
+
+
+# hold the previous face until one frame before the next, so faces snap instead of morphing
+for (frame, name), (prev_frame, prev_name) in zip(FACE_TIMELINE, [(None, None)] + FACE_TIMELINE):
+    if prev_name:
+        set_face(frame - 1, prev_name)
+    set_face(frame, name)
 
 # ---------- camera ----------
 cam_data = bpy.data.cameras.new("cam")
