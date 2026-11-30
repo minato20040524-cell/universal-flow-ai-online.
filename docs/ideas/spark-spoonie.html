@@ -1,0 +1,952 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Spark Report: Amazing, original video ideas for Spoonie: a blocky 3D toy character (cream and teal body, mismatched googly eyes, buck tooth, orange traffic-cone hat, green sprout on head, a spoon in its chest pocket). Formats that work in the niche: escalating tiers (1s vs 1m vs 10m vs 1h) and one-shot one-joke skits with swappable 2D face expressions.</title>
+<style>
+:root {
+  --bg-page: #f5f2eb;
+  --bg-surface: #ffffff;
+  --bg-sidebar: #18181b;
+  --bg-sidebar-hover: rgba(255,255,255,0.06);
+  --text: #1c1c1e;
+  --text-secondary: #636366;
+  --text-tertiary: #aeaeb2;
+  --text-sidebar: #a1a1aa;
+  --text-sidebar-active: #fafafa;
+  --accent: #b37d4e;
+  --accent-rgb: 179,125,78;
+  --accent-light: rgba(179,125,78,0.06);
+  --accent-border: rgba(179,125,78,0.25);
+  --border: #d5d1ca;
+  --border-light: #e8e4dd;
+  --font-display: Georgia, "Noto Serif", "Times New Roman", serif;
+  --font-body: -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", "Cascadia Code", Menlo, Consolas, monospace;
+  --sidebar-w: 260px;
+  --radius: 6px;
+}
+
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+html { scroll-behavior: smooth; scroll-padding-top: 1.5rem; }
+
+body {
+  background: var(--bg-page);
+  color: var(--text);
+  font-family: var(--font-body);
+  font-size: 0.925rem;
+  line-height: 1.8;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* === Progress Bar === */
+.progress-bar {
+  position: fixed;
+  top: 0; left: 0;
+  width: 0%;
+  height: 2px;
+  background: linear-gradient(90deg, var(--accent), #d4a06a);
+  z-index: 1000;
+  transition: width 80ms linear;
+  pointer-events: none;
+}
+
+/* === Sidebar === */
+.sidebar {
+  position: fixed;
+  top: 0; left: 0;
+  width: var(--sidebar-w);
+  height: 100vh;
+  background: var(--bg-sidebar);
+  display: flex;
+  flex-direction: column;
+  z-index: 100;
+  overflow-y: auto;
+  overflow-x: hidden;
+}
+
+.sidebar::-webkit-scrollbar { width: 3px; }
+.sidebar::-webkit-scrollbar-track { background: transparent; }
+.sidebar::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 2px; }
+
+.sidebar-brand {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  padding: 1.25rem 1.5rem;
+  border-bottom: 1px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+}
+
+.brand-mark {
+  width: 8px; height: 8px;
+  background: var(--accent);
+  transform: rotate(45deg);
+  flex-shrink: 0;
+  border-radius: 1px;
+}
+
+.brand-text {
+  font-size: 0.68rem;
+  font-weight: 700;
+  letter-spacing: 0.22em;
+  color: var(--text-sidebar-active);
+}
+
+.toc { list-style: none; padding: 0.75rem 0; flex: 1; }
+.toc li { margin: 0; }
+
+.toc-link {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4rem 1.5rem;
+  font-size: 0.78rem;
+  color: var(--text-sidebar);
+  text-decoration: none;
+  border-left: 2px solid transparent;
+  transition: all 0.15s ease;
+  line-height: 1.5;
+}
+
+.toc-link:hover {
+  color: var(--text-sidebar-active);
+  background: var(--bg-sidebar-hover);
+}
+
+.toc-link.active {
+  color: var(--text-sidebar-active);
+  border-left-color: var(--accent);
+  background: rgba(255,255,255,0.03);
+}
+
+.toc-link.toc-sub {
+  padding-left: 2.25rem;
+  font-size: 0.72rem;
+}
+
+/* Persona color dots in TOC */
+.toc-link[class*="toc-persona-"]::before {
+  content: "";
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+.sidebar-footer {
+  padding: 0.75rem 1.5rem;
+  font-size: 0.6rem;
+  color: rgba(255,255,255,0.2);
+  border-top: 1px solid rgba(255,255,255,0.06);
+  flex-shrink: 0;
+  letter-spacing: 0.04em;
+}
+
+/* === Burger Menu === */
+.burger {
+  display: none;
+  position: fixed;
+  top: 0.75rem; right: 0.75rem;
+  z-index: 300;
+  width: 38px; height: 38px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  cursor: pointer;
+  box-shadow: 0 1px 3px rgba(0,0,0,0.08);
+  transition: box-shadow 0.2s ease;
+  padding: 0;
+}
+
+.burger:hover { box-shadow: 0 2px 8px rgba(0,0,0,0.12); }
+
+.burger span {
+  display: block;
+  width: 16px; height: 1.5px;
+  background: var(--text);
+  border-radius: 1px;
+  transition: all 0.25s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.burger.active span:nth-child(1) { transform: translateY(5.5px) rotate(45deg); }
+.burger.active span:nth-child(2) { opacity: 0; transform: scaleX(0); }
+.burger.active span:nth-child(3) { transform: translateY(-5.5px) rotate(-45deg); }
+
+/* === Overlay === */
+.overlay {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,0.35);
+  z-index: 50;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.3s ease;
+  backdrop-filter: blur(2px);
+  -webkit-backdrop-filter: blur(2px);
+}
+
+/* === Back to Top === */
+.back-to-top {
+  position: fixed;
+  bottom: 1.5rem; right: 1.5rem;
+  z-index: 90;
+  width: 36px; height: 36px;
+  background: var(--bg-surface);
+  border: 1px solid var(--border);
+  border-radius: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: all 0.25s ease;
+  pointer-events: none;
+  padding: 0;
+}
+
+.back-to-top.visible {
+  opacity: 1;
+  transform: translateY(0);
+  pointer-events: auto;
+}
+
+.back-to-top:hover {
+  box-shadow: 0 4px 12px rgba(0,0,0,0.15);
+  border-color: var(--accent);
+}
+
+.back-to-top svg {
+  width: 16px; height: 16px;
+  stroke: var(--text-secondary);
+  fill: none;
+  stroke-width: 2;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+/* === Content === */
+.content {
+  margin-left: var(--sidebar-w);
+  min-height: 100vh;
+  padding: 3rem 3rem 4rem;
+}
+
+article {
+  max-width: 700px;
+  margin: 0 auto;
+  counter-reset: spark-section;
+}
+
+/* === Report Header === */
+.report-header {
+  margin-bottom: 3rem;
+  padding-bottom: 2rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+.report-eyebrow {
+  font-size: 0.62rem;
+  font-weight: 700;
+  letter-spacing: 0.2em;
+  color: var(--accent);
+  margin-bottom: 0.4rem;
+}
+
+.report-header h1 {
+  font-family: var(--font-display);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--text);
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+  margin-bottom: 1.25rem;
+}
+
+.meta-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0;
+  background: var(--bg-page);
+  border-radius: var(--radius);
+  border: 1px solid var(--border-light);
+  overflow: hidden;
+}
+
+.meta-item {
+  display: flex;
+  flex-direction: column;
+  gap: 0.1rem;
+  padding: 0.6rem 1rem;
+  border-right: 1px solid var(--border-light);
+  min-width: 0;
+}
+
+.meta-item:last-child { border-right: none; }
+
+.meta-label {
+  font-size: 0.58rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  color: var(--text-tertiary);
+}
+
+.meta-value {
+  font-size: 0.82rem;
+  color: var(--text);
+  font-weight: 500;
+}
+
+/* === Sections === */
+.section > h2 {
+  font-family: var(--font-body);
+  font-size: 0.68rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.14em;
+  color: var(--text-secondary);
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding-bottom: 0.65rem;
+  border-bottom: 1px solid var(--border);
+  margin-top: 3rem;
+  margin-bottom: 1.5rem;
+}
+
+.section > h2::before {
+  counter-increment: spark-section;
+  content: counter(spark-section, decimal-leading-zero);
+  font-family: var(--font-mono);
+  font-size: 0.62rem;
+  color: var(--accent);
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.section:first-child > h2 { margin-top: 0; }
+
+/* === Synthesis Callout === */
+.synthesis-callout {
+  background: linear-gradient(135deg, rgba(var(--accent-rgb),0.05), rgba(var(--accent-rgb),0.015));
+  border: 1px solid var(--accent-border);
+  border-left: 3px solid var(--accent);
+  border-radius: 0 var(--radius) var(--radius) 0;
+  padding: 1.25rem 1.5rem;
+}
+
+.synthesis-callout p:last-child { margin-bottom: 0; }
+
+/* === Persona Sections === */
+.persona-section {
+  border-left: 3px solid var(--border);
+  padding: 1rem 1.5rem;
+  margin: 1.25rem 0;
+  border-radius: 0 var(--radius) var(--radius) 0;
+}
+
+.persona-section h3 { margin: 0 0 0.75rem; }
+
+.persona-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  font-family: var(--font-body);
+  font-size: 0.62rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.1em;
+  padding: 0.2rem 0.55rem;
+  border-radius: 3px;
+}
+
+.persona-badge::before {
+  content: "";
+  width: 5px; height: 5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.persona-content > p:last-child { margin-bottom: 0; }
+
+/* === Typography === */
+h3 {
+  font-family: var(--font-display);
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: var(--text);
+  margin-top: 1.5rem;
+  margin-bottom: 0.5rem;
+  line-height: 1.4;
+}
+
+h4 {
+  font-family: var(--font-body);
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--text-secondary);
+  margin-top: 1.25rem;
+  margin-bottom: 0.4rem;
+}
+
+p { margin-bottom: 1rem; }
+strong { font-weight: 600; }
+
+a {
+  color: var(--accent);
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+a:hover { text-decoration: underline; }
+
+/* === Blockquotes === */
+blockquote {
+  border-left: 3px solid var(--border);
+  padding: 0.6rem 1rem;
+  margin: 1.25rem 0;
+  color: var(--text-secondary);
+  font-size: 0.9rem;
+  font-style: italic;
+  border-radius: 0 var(--radius) var(--radius) 0;
+  background: rgba(0,0,0,0.015);
+}
+
+/* === Code === */
+code {
+  font-family: var(--font-mono);
+  font-size: 0.84em;
+  background: rgba(0,0,0,0.04);
+  padding: 0.15em 0.4em;
+  border-radius: 3px;
+}
+
+pre {
+  background: #1e1e22;
+  color: #d4d4d8;
+  border-radius: var(--radius);
+  padding: 1.15rem 1.25rem;
+  overflow-x: auto;
+  margin: 1.25rem 0;
+  font-size: 0.84rem;
+  line-height: 1.6;
+  border: 1px solid rgba(255,255,255,0.04);
+}
+
+pre code {
+  background: none;
+  padding: 0;
+  font-size: inherit;
+  color: inherit;
+}
+
+/* === Mermaid === */
+.mermaid {
+  margin: 1.25rem 0;
+  text-align: center;
+}
+
+/* === Lists === */
+ul, ol { margin: 0.5rem 0 1.25rem 1.5rem; }
+li { margin-bottom: 0.35rem; line-height: 1.7; }
+li::marker { color: var(--text-tertiary); }
+
+/* === Tables === */
+.table-wrap { overflow-x: auto; margin: 1.25rem 0; }
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.875rem;
+}
+
+th {
+  text-align: left;
+  padding: 0.55rem 0.85rem;
+  font-size: 0.65rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--text-secondary);
+  border-bottom: 2px solid var(--border);
+}
+
+td {
+  padding: 0.5rem 0.85rem;
+  border-bottom: 1px solid var(--border-light);
+}
+
+tbody tr:hover { background: var(--accent-light); }
+
+/* === Horizontal Rule === */
+hr {
+  border: none;
+  height: 1px;
+  background: var(--border-light);
+  margin: 2rem 0;
+}
+
+/* === Responsive === */
+@media (max-width: 1024px) {
+  .sidebar {
+    transform: translateX(-100%);
+    transition: transform 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+    z-index: 200;
+  }
+
+  .sidebar.open {
+    transform: translateX(0);
+    box-shadow: 4px 0 24px rgba(0,0,0,0.25);
+  }
+
+  .content { margin-left: 0; padding: 2rem 1.5rem 3rem; }
+  .burger { display: flex; }
+  .overlay { display: block; }
+  .overlay.visible { opacity: 1; pointer-events: auto; }
+  .back-to-top { bottom: 1rem; right: 1rem; }
+}
+
+@media (max-width: 640px) {
+  .content { padding: 1.25rem 1rem 2.5rem; }
+  .report-header h1 { font-size: 1.25rem; }
+  .meta-bar { flex-direction: column; }
+  .meta-item {
+    border-right: none;
+    border-bottom: 1px solid var(--border-light);
+    padding: 0.45rem 0.85rem;
+    flex-direction: row;
+    align-items: center;
+    gap: 0.5rem;
+  }
+  .meta-item:last-child { border-bottom: none; }
+  .meta-label { min-width: 55px; }
+  .persona-section { padding: 0.75rem 1rem; }
+  pre { font-size: 0.8rem; padding: 0.9rem 1rem; }
+  table { font-size: 0.82rem; }
+}
+
+/* === Print === */
+@media print {
+  .sidebar, .burger, .overlay, .progress-bar, .back-to-top { display: none !important; }
+  .content { margin-left: 0 !important; padding: 0 !important; }
+  body { background: #fff; font-size: 10pt; }
+  article { max-width: 100%; }
+  .report-header { border-bottom-color: #ccc; }
+  .report-header h1 { font-size: 14pt; }
+  .report-eyebrow { color: #666; }
+  .meta-bar { background: #f5f5f5; border-color: #ddd; }
+  .meta-item { border-color: #ddd; }
+  a { color: var(--text); }
+  a[href]::after { content: " (" attr(href) ")"; font-size: 0.8em; color: #666; }
+  pre { background: #f5f5f5; color: #333; border: 1px solid #ddd; }
+  h2, h3, h4 { page-break-after: avoid; }
+  pre, table, blockquote, .persona-section, .synthesis-callout { page-break-inside: avoid; }
+  .synthesis-callout { background: #faf7f0; border-left-color: #999; border-color: #ddd; }
+  .persona-section { background: none; border-left-color: #999; }
+  .section > h2::before { color: #999; }
+  .section > h2 { border-bottom-color: #ccc; }
+}
+
+.persona-teal {
+  border-left-color: #2a7d6e;
+  background: linear-gradient(to right, rgba(42,125,110,0.035), transparent 70%);
+}
+.toc-link.toc-persona-teal::before {
+  background: #2a7d6e;
+}
+
+.persona-amber {
+  border-left-color: #b37d4e;
+  background: linear-gradient(to right, rgba(179,125,78,0.035), transparent 70%);
+}
+.toc-link.toc-persona-amber::before {
+  background: #b37d4e;
+}
+
+.persona-indigo {
+  border-left-color: #5a5fa0;
+  background: linear-gradient(to right, rgba(90,95,160,0.035), transparent 70%);
+}
+.toc-link.toc-persona-indigo::before {
+  background: #5a5fa0;
+}
+</style>
+</head>
+<body>
+<div class="progress-bar" id="progress"></div>
+<nav class="sidebar" id="sidebar">
+<div class="sidebar-brand"><span class="brand-mark"></span><span class="brand-text">SPARK</span></div>
+<ul class="toc" id="toc"><li><a href="#synthesis" class="toc-link" data-target="synthesis">Synthesis</a></li><li><a href="#synthesis-synthesis" class="toc-link toc-sub" data-target="synthesis-synthesis">Synthesis</a></li><li><a href="#synthesis-idea-map" class="toc-link toc-sub" data-target="synthesis-idea-map">Idea Map</a></li><li><a href="#synthesis-top-ideas" class="toc-link toc-sub" data-target="synthesis-top-ideas">Top Ideas</a></li><li><a href="#synthesis-also-explored" class="toc-link toc-sub" data-target="synthesis-also-explored">Also Explored</a></li><li><a href="#synthesis-connections-tensions" class="toc-link toc-sub" data-target="synthesis-connections-tensions">Connections &amp; Tensions</a></li><li><a href="#synthesis-next-steps" class="toc-link toc-sub" data-target="synthesis-next-steps">Next Steps</a></li><li><a href="#session-record" class="toc-link" data-target="session-record">Session Record</a></li><li><a href="#seed-theater-director" class="toc-link toc-persona-teal" data-target="seed-theater-director">Seed: theater-director</a></li><li><a href="#seed-theater-director-my-perspective" class="toc-link toc-sub toc-persona-teal" data-target="seed-theater-director-my-perspective">My Perspective</a></li><li><a href="#seed-theater-director-ideas" class="toc-link toc-sub toc-persona-teal" data-target="seed-theater-director-ideas">Ideas</a></li><li><a href="#seed-theater-director-connecting-pattern" class="toc-link toc-sub toc-persona-teal" data-target="seed-theater-director-connecting-pattern">Connecting Pattern</a></li><li><a href="#seed-game-designer" class="toc-link toc-persona-amber" data-target="seed-game-designer">Seed: game-designer</a></li><li><a href="#seed-game-designer-my-perspective" class="toc-link toc-sub toc-persona-amber" data-target="seed-game-designer-my-perspective">My Perspective</a></li><li><a href="#seed-game-designer-ideas" class="toc-link toc-sub toc-persona-amber" data-target="seed-game-designer-ideas">Ideas</a></li><li><a href="#seed-game-designer-connecting-pattern" class="toc-link toc-sub toc-persona-amber" data-target="seed-game-designer-connecting-pattern">Connecting Pattern</a></li><li><a href="#seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation" class="toc-link toc-persona-indigo" data-target="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation">Seed: Custom Perspective</a></li><li><a href="#seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-my-perspective" class="toc-link toc-sub toc-persona-indigo" data-target="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-my-perspective">My Perspective</a></li><li><a href="#seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-ideas" class="toc-link toc-sub toc-persona-indigo" data-target="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-ideas">Ideas</a></li><li><a href="#seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-connecting-pattern" class="toc-link toc-sub toc-persona-indigo" data-target="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-connecting-pattern">Connecting Pattern</a></li><li><a href="#cross-pollination-round-1-theater-director" class="toc-link toc-persona-teal" data-target="cross-pollination-round-1-theater-director">Cross-Pollination Round 1: theater-director</a></li><li><a href="#cross-pollination-round-1-theater-director-what-surprised-me" class="toc-link toc-sub toc-persona-teal" data-target="cross-pollination-round-1-theater-director-what-surprised-me">What Surprised Me</a></li><li><a href="#cross-pollination-round-1-theater-director-cross-pollinated-ideas" class="toc-link toc-sub toc-persona-teal" data-target="cross-pollination-round-1-theater-director-cross-pollinated-ideas">Cross-Pollinated Ideas</a></li><li><a href="#cross-pollination-round-1-theater-director-tension-i-notice" class="toc-link toc-sub toc-persona-teal" data-target="cross-pollination-round-1-theater-director-tension-i-notice">Tension I Notice</a></li><li><a href="#cross-pollination-round-1-game-designer" class="toc-link toc-persona-amber" data-target="cross-pollination-round-1-game-designer">Cross-Pollination Round 1: game-designer</a></li><li><a href="#cross-pollination-round-1-game-designer-what-surprised-me" class="toc-link toc-sub toc-persona-amber" data-target="cross-pollination-round-1-game-designer-what-surprised-me">What Surprised Me</a></li><li><a href="#cross-pollination-round-1-game-designer-cross-pollinated-ideas" class="toc-link toc-sub toc-persona-amber" data-target="cross-pollination-round-1-game-designer-cross-pollinated-ideas">Cross-Pollinated Ideas</a></li><li><a href="#cross-pollination-round-1-game-designer-tension-i-notice" class="toc-link toc-sub toc-persona-amber" data-target="cross-pollination-round-1-game-designer-tension-i-notice">Tension I Notice</a></li><li><a href="#cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation" class="toc-link toc-persona-indigo" data-target="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation">Cross-Pollination Round 1: Custom Perspective</a></li><li><a href="#cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-what-surprised-me" class="toc-link toc-sub toc-persona-indigo" data-target="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-what-surprised-me">What Surprised Me</a></li><li><a href="#cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-cross-pollinated-ideas" class="toc-link toc-sub toc-persona-indigo" data-target="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-cross-pollinated-ideas">Cross-Pollinated Ideas</a></li><li><a href="#cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-tension-i-notice" class="toc-link toc-sub toc-persona-indigo" data-target="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-tension-i-notice">Tension I Notice</a></li></ul>
+<div class="sidebar-footer">Generated by Spark</div>
+</nav>
+<button class="burger" id="burger" aria-label="Toggle navigation"><span></span><span></span><span></span></button>
+<div class="overlay" id="overlay"></div>
+<main class="content">
+<article>
+<header class="report-header">
+<div class="report-eyebrow">SPARK REPORT</div>
+<h1>Amazing, original video ideas for Spoonie: a blocky 3D toy character (cream and teal body, mismatched googly eyes, buck tooth, orange traffic-cone hat, green sprout on head, a spoon in its chest pocket). Formats that work in the niche: escalating tiers (1s vs 1m vs 10m vs 1h) and one-shot one-joke skits with swappable 2D face expressions.</h1>
+<div class="meta-bar"><div class="meta-item"><span class="meta-label">Personas</span><span class="meta-value">theater-director, game-designer, Custom Perspective</span></div><div class="meta-item"><span class="meta-label">Rounds</span><span class="meta-value">1</span></div><div class="meta-item"><span class="meta-label">Focus</span><span class="meta-value">viral YouTube Shorts under 60 seconds, no dialogue, one tabletop set, max 2 characters</span></div><div class="meta-item"><span class="meta-label">Date</span><span class="meta-value">Nov 30, 2026</span></div></div>
+</header>
+
+<section id="synthesis" class="section synthesis-section">
+<h2>Synthesis</h2>
+<div class="synthesis-callout">
+<h3 id="synthesis-synthesis">Synthesis</h3>
+<p>Sesi ini menghasilkan sesuatu yang tidak akan muncul dari brainstorm biasa: <strong>identitas channel</strong>, bukan sekadar daftar ide video. Ketiga persona dengan jalannya masing-masing sampai ke tiga elemen tetap. Pertama, <strong>wajah datar Spoonie</strong> sebagai gaya komedi (Otto). Kedua, <strong>tunas di kepala sebagai &quot;wajah kedua&quot;</strong> yang bereaksi, menjadi alarm, sekaligus meter level (Kaspar, lalu Tomás dan Otto). Ketiga, <strong>siput sebagai pasangan tetap</strong> dengan tempo yang berlawanan (dari Tomás, dikembangkan Otto). Ketiganya memecahkan masalah praktis: Spoonie jadi dikenali dari siluet, dan biaya produksi turun karena ekspresi wajah jarang perlu diganti.</p>
+<p>Titik temu yang paling mengejutkan adalah antara sutradara teater (yang suka ekspresi besar) dan pelawak bisu (yang menahan ekspresi). Kaspar sendiri yang menyerah pada &quot;wajah datar&quot;, lalu memindahkan ekspresi ke tunas. Ketegangan yang tidak terselesaikan ada di soal <strong>tempo</strong>: Tomás menuntut aturan terbaca dalam 1,5 detik, sedangkan Otto ingin keberanian untuk diam. Kompromi yang muncul berulang kali adalah <strong>&quot;ritual tetap, isi berbeda&quot;</strong>: formatnya bisa diulang, tapi punchline-nya selalu momen sekali jadi.</p>
+<p>Ada dua pola lintas bidang. <strong>Mekanik replay</strong> dari game design (mencari kedipan, mencari penyebab) bertemu teknik film bisu (gag dirancang mundur dari jatuhnya). Lalu <strong>waktu alam</strong> dari teater (madu, musim, tunas) bertemu meter progres dari game (jam pasir). Hasilnya adalah format bertingkat yang tidak butuh UI di layar.</p>
+<h3 id="synthesis-idea-map">Idea Map</h3>
+<div class="mermaid">mindmap
+  root((Spoonie Shorts))
+    Identitas channel
+      Wajah Datar Spoonie
+      Tunas sebagai wajah kedua
+        Tunas yang Jatuh Duluan
+        Meter Tunas
+      Duo Tempo Spoonie dan Siput
+        Siput Juri
+    Format bertingkat tanpa UI
+      Jam Pasir sebagai Meter Level
+        Jam Pasir Madu
+          Jam Pasir Terbalik
+      Musim di Atas Meja
+      Meter Tunas
+    Mekanik replay
+      Rewind yang Tidak Mau Kembali
+        Cari Kedipannya
+          Kedipan Satu Frame
+      Timbangan Mundur
+      Mundur sebagai Format Bertingkat
+        Sebelum Tirai Diangkat
+    Gag tubuh satu shot
+      Kepala Lebih Berat dari Badan
+      Topi yang Jatuh Terlalu Lambat
+      Rumah Jatuh ala Keaton
+    Cross-cutting
+      Babak Satu Tetes Madu
+      Timbangan Sendok</div>
+<h3 id="synthesis-top-ideas">Top Ideas</h3>
+<h4>1. Jam Pasir Terbalik (dengan Siput)</h4>
+<p><strong>Score</strong>: 4,3/5 (Novelty: 4 | Feasibility: 4 | Impact: 5)
+<strong>Source</strong>: Otto (Cross), dari Jam Pasir Madu (Kaspar) + Jam Pasir sebagai Meter Level (Tomás) + Mundur (Otto)
+<em>Format bertingkat dengan jam pasir fisik di meja. Spoonie terus membalik jam pasir supaya hasilnya tidak terungkap, makin panik di tiap level. Di level 1 jam, siput datang pelan-pelan, membaliknya sekali, dan bencana langsung terjadi, ditutup dengan wajah datar Spoonie ke kamera.</em>
+<strong>Key Assumption</strong>: <em>Penonton langsung paham &quot;jam pasir = level&quot; tanpa teks, dan gag menunda tetap lucu walau diulang 4 kali.</em>
+<strong>First Step</strong>: <em>Storyboard 4 level dalam 45 detik, dengan satu jam pasir per level dan satu &quot;bencana&quot; yang sama tapi makin besar (misalnya puding yang meledak).</em></p>
+<h4>2. Duo Tempo: Spoonie &amp; Siput</h4>
+<p><strong>Score</strong>: 4,3/5 (Novelty: 4 | Feasibility: 5 | Impact: 4)
+<strong>Source</strong>: Otto (Cross), dari Lawan yang Rubber-band + Siput Juri (Tomás)
+<em>Siput menjadi karakter kedua yang tetap di semua video. Spoonie cepat dan kacau, siput lambat dan selalu menang. Ritualnya: siput selalu sudah ada di frame terakhir, di tempat yang dikejar Spoonie.</em>
+<strong>Key Assumption</strong>: <em>Satu karakter pendamping yang sederhana cukup untuk menjadi &quot;callback&quot; yang dinanti penonton.</em>
+<strong>First Step</strong>: <em>Desain dan generate gambar siput (cangkang dengan warna yang melengkapi teal-oranye Spoonie) begitu batas ElevenLabs reset.</em></p>
+<h4>3. Tunas yang Jatuh Duluan (tunas sebagai wajah kedua)</h4>
+<p><strong>Score</strong>: 4,0/5 (Novelty: 5 | Feasibility: 3 | Impact: 4)
+<strong>Source</strong>: Otto (Cross), dari Tunas yang Menahan Punchline (Kaspar) + Kepala Lebih Berat (Otto)
+<em>Wajah Spoonie datar, sedangkan tunasnya yang bereaksi: menunduk setengah detik sebelum bencana, layu saat sedih, berputar saat panik. Penonton belajar membaca tunas sebagai alarm.</em>
+<strong>Key Assumption</strong>: <em>Tunas cukup besar dan jelas untuk terbaca di layar ponsel, dan rig tunas bisa dibuat dengan bone sederhana.</em>
+<strong>First Step</strong>: <em>Tentukan 5 pose tunas (normal, tegak, layu, gemetar, berputar) dan masukkan ke lembar ekspresi berikutnya.</em></p>
+<h4>4. Cari Kedipannya</h4>
+<p><strong>Score</strong>: 3,7/5 (Novelty: 3 | Feasibility: 5 | Impact: 3)
+<strong>Source</strong>: Tomás (Cross), dari Rewind yang Tidak Mau Kembali (Otto)
+<em>Video dimulai dari kekacauan lalu diputar mundur. Penyebabnya hanya satu frame (kedipan mata yang salah, sendok bergeser), dan judulnya mengajak penonton mencari penyebab itu, sehingga mereka menonton ulang.</em>
+<strong>Key Assumption</strong>: <em>Penonton Shorts mau menonton ulang untuk mencari detail, dan YouTube menghitung putaran ulang sebagai sinyal bagus.</em>
+<strong>First Step</strong>: <em>Buat satu versi uji 15 detik, dengan &quot;penyebab&quot; muncul tepat 2 frame di detik 6.</em></p>
+<h4>5. Meter Tunas</h4>
+<p><strong>Score</strong>: 3,7/5 (Novelty: 4 | Feasibility: 3 | Impact: 4)
+<strong>Source</strong>: Tomás (Cross), dari Tunas yang Menahan Punchline (Kaspar) + Jam Pasir (Tomás)
+<em>Level ditunjukkan oleh tunas di kepala Spoonie yang tumbuh: kecil di 1s, sampai jadi pohon yang menekan kepalanya di 1h. Tidak perlu teks di layar.</em>
+<strong>Key Assumption</strong>: <em>Siluet tunas di setiap level cukup berbeda untuk dibaca dalam sekejap.</em>
+<strong>First Step</strong>: <em>Buat 4 model tunas bertingkat dan uji keterbacaannya di thumbnail 9:16.</em></p>
+<h3 id="synthesis-also-explored">Also Explored</h3>
+<ul><li><strong>Jam Pasir Madu</strong> (Kaspar): <em>jam pasir berisi madu, dan di level 1 jam tetesannya jatuh ke mulut Spoonie yang tertidur. Ini versi manis dari ide #1.</em></li><li><strong>Timbangan Mundur</strong> (Tomás): <em>mundur dari timbangan yang runtuh untuk menemukan bahwa penyebabnya adalah seekor semut.</em></li><li><strong>Kedipan Satu Frame</strong> (Otto): <em>8 detik diam total. Paling murah dibuat, tapi paling berisiko.</em></li><li><strong>Sebelum Tirai Diangkat</strong> (Kaspar): <em>bencana ternyata adalah hadiah ulang tahun yang dipentaskan. Bagus untuk video spesial.</em></li><li><strong>Kepala Lebih Berat dari Badan</strong> (Otto): <em>satu shot komedi keseimbangan, cocok sebagai video pengisi.</em></li><li><strong>Topi yang Jatuh Terlalu Lambat</strong> (Otto): <em>gag ritmis yang berakhir dengan sendok dan topi bertukar fungsi.</em></li><li><strong>Dadu Takdir</strong> (Tomás): <em>seri dengan nomor episode di mana dadu menentukan makanan Spoonie.</em></li><li><strong>Spoonie Melawan Animatornya</strong> (Otto): <em>ide mustahil yang bisa menjadi video ke-100 sebagai perayaan.</em></li></ul>
+<h3 id="synthesis-connections-tensions">Connections &amp; Tensions</h3>
+<ul><li><strong>Saling melengkapi</strong>: Duo Tempo + Jam Pasir Terbalik. Siput memberi punchline di format bertingkat, dan format bertingkat memberi siput panggung yang tetap.</li><li><strong>Saling melengkapi</strong>: Tunas yang Jatuh Duluan + Wajah Datar. Ekspresi dipindah ke tunas sehingga wajah bisa tetap datar, dan kedua ide saling menguatkan.</li><li><strong>Bertentangan</strong>: Kedipan Satu Frame vs Jam Pasir sebagai Meter Level. Keduanya berbeda di poros hook: diam yang berani versus aturan yang terbaca dalam 1,5 detik.</li><li><strong>Bertentangan</strong>: Meter Tunas vs Tunas yang Jatuh Duluan. Tunas tidak bisa sekaligus menjadi meter level dan alat ekspresi dalam video yang sama, jadi harus dipilih per format.</li><li><strong>Rantai</strong>: Babak Satu Tetes Madu → Jam Pasir Madu → Jam Pasir Terbalik. Dari satu jeda panjang, ke format bertingkat, ke gag menunda dengan siput.</li><li><strong>Rantai</strong>: Rewind yang Tidak Mau Kembali → Cari Kedipannya → Kedipan Satu Frame. Dari gag, ke mekanik replay, ke versi paling minimal.</li></ul>
+<h3 id="synthesis-next-steps">Next Steps</h3>
+<ol><li><strong>Jam Pasir Terbalik</strong>: tulis storyboard 45 detik dengan 4 level, dan tentukan &quot;bencana&quot; akhirnya (puding meledak atau ember jatuh).</li><li><strong>Duo Tempo</strong>: setelah batas ElevenLabs reset, generate desain siput dengan gambar Spoonie sebagai acuan, supaya gayanya konsisten.</li><li><strong>Tunas sebagai wajah kedua</strong>: tambahkan 5 pose tunas ke lembar ekspresi Spoonie, sebelum model 3D dibuat lewat Objext.</li></ol>
+</div>
+</section>
+<section id="session-record" class="section session-record-section">
+<h2>Session Record</h2>
+</section>
+<section id="seed-theater-director" class="section">
+<h2>Seed: theater-director</h2>
+<div class="persona-section persona-teal" id="seed-theater-director-my-perspective">
+<h3><span class="persona-badge" style="color:#2a7d6e;background:rgba(42,125,110,0.08)">My Perspective</span></h3>
+<div class="persona-content">
+<p>Saya, Kaspar, melihat meja ini sebagai panggung kecil. Spoonie adalah aktor yang tidak bisa bicara, jadi seluruh drama harus lahir dari <em>blocking</em>, ritme, dan wajah. Yang paling sering terlewat oleh orang lain: tunas hijau di kepalanya. Itu satu-satunya benda <em>hidup</em> di tubuh plastik ini, jadi ia sumber tegangan yang sempurna, karena benda hidup bisa tumbuh, layu, dan mati. Batasan &quot;hanya bahan dari alam&quot; membuat saya bertanya: bagaimana kalau semua prop di meja ini adalah alam itu sendiri, yaitu air, batu, daun, lumpur, dan madu?</p>
+</div></div>
+<div class="persona-section persona-teal" id="seed-theater-director-ideas">
+<h3><span class="persona-badge" style="color:#2a7d6e;background:rgba(42,125,110,0.08)">Ideas</span></h3>
+<div class="persona-content">
+<p><strong>Tunas yang Tak Mau Disiram</strong>
+<em>Spoonie menyiram tunas di kepalanya dengan sendok berisi air. Tunasnya justru mengelak, menunduk, dan menghindar seperti aktor yang menolak perannya. Tegangan naik di setiap sendokan, dan klimaksnya Spoonie menyerah lalu duduk, kemudian hujan turun tepat di atas kepalanya saja.</em></p>
+<p><strong>Babak Satu Tetes Madu</strong>
+<em>Satu tetes madu turun sangat lambat dari sendok yang dipegang Spoonie, dan kamera tidak pernah memotong. Ini adalah jeda yang sengaja dibuat terlalu lama: ekspresi Spoonie berganti 9 kali selama menunggu, dari sabar, ke licik, ke putus asa. Tepat saat tetesan hampir sampai ke lidahnya, seekor semut mengambilnya.</em></p>
+<p><strong>Batu yang Ternyata Penonton</strong>
+<em>Ada batu sungai bulat di sudut meja yang tidak pernah bergerak. Spoonie melakukan trik dengan sendok untuk batu itu. Di frame terakhir, batu itu membuka mata dan menguap. Dinding keempat ternyata ada di dalam set.</em></p>
+<p><strong>Musim di Atas Meja (1 detik vs 1 musim)</strong>
+<em>Format bertingkat dengan waktu alam: 1 detik, 1 hari, 1 bulan, 1 musim. Spoonie menanam biji di meja. Di level terakhir, ia sudah tertelan oleh pohon yang tumbuh dari mejanya sendiri, dan hanya topi kerucutnya yang tersisa di dahan.</em></p>
+<p><strong>Duet Lumpur</strong>
+<em>Dua karakter, satu sendok, satu genangan lumpur. Keduanya berusaha tetap bersih dengan gaya sopan, seperti ritual minum teh di Tokyo. Satu cipratan kecil menghancurkan kesopanan itu, dan ending-nya keduanya tenang mandi lumpur bersama, puas. Ini katarsis yang tidak diduga.</em></p>
+<p><strong>(Mustahil) Spoonie Bertunas Terbalik</strong>
+<em>Akar tunasnya menembus ke bawah, melewati kepala, badan, dan kaki Spoonie, lalu menancap ke meja. Spoonie menjadi tanaman, tidak bisa bergerak, dan seluruh video adalah usahanya menggaruk hidung yang gatal tanpa bisa bergerak. Ini drama tubuh yang terkunci.</em></p>
+</div></div>
+<div class="persona-section persona-teal" id="seed-theater-director-connecting-pattern">
+<h3><span class="persona-badge" style="color:#2a7d6e;background:rgba(42,125,110,0.08)">Connecting Pattern</span></h3>
+<div class="persona-content">
+<p>Semua ide saya memperlakukan alam sebagai <em>lawan main</em> yang punya kehendak sendiri, yaitu tunas, madu, batu, dan lumpur. Tegangannya selalu muncul dari jarak antara rencana Spoonie dan waktu alam yang tidak bisa dipaksa.</p>
+</div></div>
+</section>
+<section id="seed-game-designer" class="section">
+<h2>Seed: game-designer</h2>
+<div class="persona-section persona-amber" id="seed-game-designer-my-perspective">
+<h3><span class="persona-badge" style="color:#b37d4e;background:rgba(179,125,78,0.08)">My Perspective</span></h3>
+<div class="persona-content">
+<p>Saya, Tomás, melihat setiap Short sebagai game yang dimainkan penonton dengan jempolnya. Aturannya harus terbaca dalam 1,5 detik pertama, kalau tidak mereka swipe. Yang orang lain lewatkan: mata googly Spoonie yang beda ukuran itu sudah merupakan mekanik. Mata besar bisa menjadi &quot;HP bar&quot; yang mengecil, dan mata kecil bisa menjadi indikator stres. Batasan &quot;tanpa teknologi&quot; mendorong saya ke mekanik permainan analog: dadu, kartu, timbangan, jam pasir.</p>
+</div></div>
+<div class="persona-section persona-amber" id="seed-game-designer-ideas">
+<h3><span class="persona-badge" style="color:#b37d4e;background:rgba(179,125,78,0.08)">Ideas</span></h3>
+<div class="persona-content">
+<p><strong>Jam Pasir sebagai Meter Level</strong>
+<em>Tidak ada UI digital di layar. Level 1s, 1m, 10m, dan 1h ditandai dengan empat jam pasir fisik di meja, masing-masing berbeda ukuran. Penonton langsung paham aturannya, karena begitu pasir habis, hasilnya terungkap, dan jam pasir 1 jam yang raksasa sudah memberi janji visual sejak frame pertama.</em></p>
+<p><strong>Timbangan Sendok (Risk/Reward)</strong>
+<em>Spoonie menaruh satu benda demi satu benda di sendok yang diletakkan seperti jungkat-jungkit di atas batu: kacang, kelereng, gula. Setiap tambahan menaikkan taruhan. Penonton menebak benda mana yang akan menjungkalkan semuanya, dan ternyata yang menjatuhkannya adalah satu helai bulu.</em></p>
+<p><strong>Speedrun Sarapan Any%</strong>
+<em>Spoonie harus menyelesaikan sereal dalam satu &quot;run&quot;, dengan aturan yang tertulis di kartu kertas di meja: tidak boleh memakai tangan, hanya sendok. Ia memakai glitch absurd untuk menang, misalnya melompat ke dalam mangkuk. Penonton suka melihat orang melanggar aturan dengan pintar.</em></p>
+<p><strong>Dadu Takdir</strong>
+<em>Di awal video Spoonie melempar dadu raksasa, dan angkanya menentukan apa yang ia makan, dari 1 = cabai sampai 6 = kue. Karena hasilnya selalu berbeda, ini bisa menjadi seri dengan nomor episode, dan penonton bertaruh di komentar angka berapa yang keluar berikutnya.</em></p>
+<p><strong>Lawan yang Rubber-band</strong>
+<em>Karakter kedua, yaitu seekor siput, selalu menang lomba lawan Spoonie walaupun sangat lambat, karena setiap kali Spoonie unggul, ada aturan meja yang menghukumnya (sendoknya tersangkut, topinya jatuh). Di final Spoonie berhenti berlari dan menggendong siputnya, dan keduanya menang bersama.</em></p>
+<p><strong>(Mustahil) Penonton Mengontrol Spoonie</strong>
+<em>Kolom komentar menjadi stik kendali: setiap video adalah langkah berikutnya dari komentar teratas video sebelumnya, seperti &quot;Twitch Plays&quot;, tapi tanpa teknologi, karena hanya dipilih manual oleh kita. Spoonie menjadi karakter game yang dimainkan bersama oleh jutaan orang selama setahun.</em></p>
+</div></div>
+<div class="persona-section persona-amber" id="seed-game-designer-connecting-pattern">
+<h3><span class="persona-badge" style="color:#b37d4e;background:rgba(179,125,78,0.08)">Connecting Pattern</span></h3>
+<div class="persona-content">
+<p>Semua ide saya memberi penonton <em>aturan yang bisa ditebak</em> lalu <em>hasil yang tidak bisa ditebak</em>. Aturan yang jelas membuat mereka bertahan, dan hasil yang mengejutkan membuat mereka menonton ulang.</p>
+</div></div>
+</section>
+<section id="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation" class="section">
+<h2>Seed: Custom Perspective</h2>
+<div class="persona-section persona-indigo" id="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-my-perspective">
+<h3><span class="persona-badge" style="color:#5a5fa0;background:rgba(90,95,160,0.08)">My Perspective</span></h3>
+<div class="persona-content">
+<p>Saya Otto Grau. Dulu saya pelawak film bisu, sekarang saya menyutradarai animasi mainan. Komedi sejati ada di tubuh yang serius dan dunia yang tidak adil. Wajah Spoonie tidak boleh selalu ikut bereaksi, karena justru wajah datar ketika dunia runtuh yang membuat orang tertawa. Itulah pelajaran Keaton. Yang terlewat oleh orang lain: kepala kotak Spoonie lebih berat dari badannya. Itu masalah gravitasi, dan gravitasi adalah lawan main terbaik di dunia.</p>
+<p>Batasan &quot;mulai dari akhir&quot; sangat cocok dengan cara kerja saya. Gag selalu saya rancang dari jatuhnya dulu, baru kemudian dari langkah yang menuju ke sana.</p>
+</div></div>
+<div class="persona-section persona-indigo" id="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-ideas">
+<h3><span class="persona-badge" style="color:#5a5fa0;background:rgba(90,95,160,0.08)">Ideas</span></h3>
+<div class="persona-content">
+<p><strong>Rewind yang Tidak Mau Kembali</strong>
+<em>Video dimulai dari akhir: Spoonie berlumuran pudding, dapur hancur, dan wajahnya datar. Video kemudian diputar mundur dengan cepat ke awal, dan ternyata penyebabnya bukan kecelakaan besar melainkan satu kedipan mata. Penonton menonton ulang untuk menangkap kedipan itu.</em></p>
+<p><strong>Topi yang Jatuh Satu Detik Terlalu Lambat</strong>
+<em>Spoonie membungkuk mengambil sendok yang jatuh. Topi kerucutnya jatuh, ia tangkap, lalu sendoknya jatuh lagi. Ini diulang dengan ritme yang makin cepat seperti metronom. Ending-nya Spoonie memakai sendok sebagai topi dan topi sebagai sendok, dengan wajah datar sempurna.</em></p>
+<p><strong>Kepala Lebih Berat dari Badan</strong>
+<em>Satu shot: Spoonie berdiri di tepi meja dan perlahan condong ke depan karena kepalanya terlalu berat. Selama 10 detik ia menyeimbangkan diri dengan cara yang makin absurd, sampai akhirnya sendoknya ditancapkan ke meja sebagai tongkat. Ini komedi tubuh murni tanpa properti tambahan.</em></p>
+<p><strong>Rumah Jatuh ala Keaton (versi meja)</strong>
+<em>Ini homage pada adegan terkenal Keaton di mana fasad rumah jatuh menimpanya tapi ia lolos lewat jendela. Di sini kotak sereal raksasa jatuh tepat menimpa Spoonie, dan ia selamat karena berdiri persis di lubang tempat sereal dituang. Wajahnya tetap datar, lalu ia mengambil satu sereal dan memakannya.</em></p>
+<p><strong>Mundur sebagai Format Bertingkat</strong>
+<em>Format &quot;1 detik vs 1 jam&quot; dibalik menjadi &quot;1 jam sebelum vs 1 menit sebelum vs 1 detik sebelum bencana&quot;. Penonton tahu ending-nya sejak frame pertama, yaitu Spoonie basah kuyup di bawah ember terbalik. Ketegangannya bukan &quot;apa yang terjadi&quot; tapi &quot;bagaimana bisa sampai begitu&quot;.</em></p>
+<p><strong>(Mustahil) Spoonie Melawan Animatornya</strong>
+<em>Tangan animator, yaitu kursor atau pensil raksasa, terus menggambar ulang lingkungan Spoonie: meja menjadi miring, sendok menjadi garpu. Spoonie tetap berjalan dengan tenang dan beradaptasi tanpa protes. Ini persis gaya Daffy Duck melawan pensilnya, tapi dalam versi bisu dan sabar.</em></p>
+</div></div>
+<div class="persona-section persona-indigo" id="seed-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-connecting-pattern">
+<h3><span class="persona-badge" style="color:#5a5fa0;background:rgba(90,95,160,0.08)">Connecting Pattern</span></h3>
+<div class="persona-content">
+<p>Bagi saya lucu itu adalah tubuh yang tenang di tengah dunia yang kacau. Semua ide saya dirancang mundur dari satu momen jatuh, dengan wajah datar sebagai punchline. Ekspresi besar baru keluar sekali, di akhir, supaya terasa mahal.</p>
+</div></div>
+</section>
+<section id="cross-pollination-round-1-theater-director" class="section">
+<h2>Cross-Pollination Round 1: theater-director</h2>
+<div class="persona-section persona-teal" id="cross-pollination-round-1-theater-director-what-surprised-me">
+<h3><span class="persona-badge" style="color:#2a7d6e;background:rgba(42,125,110,0.08)">What Surprised Me</span></h3>
+<div class="persona-content">
+<p>Saya, Kaspar, tidak menyangka akan setuju dengan Otto soal <strong>wajah datar</strong>. Saya berpikir dalam ekspresi besar, sedangkan Otto menahannya sampai akhir. Ia benar bahwa ekspresi yang ditahan membuat ketegangan lebih kuat daripada ekspresi yang diumbar. Jam pasir Tomás juga mengejutkan saya: itu adalah jam teater, sebuah <em>tirai</em> yang terlihat oleh penonton.</p>
+</div></div>
+<div class="persona-section persona-teal" id="cross-pollination-round-1-theater-director-cross-pollinated-ideas">
+<h3><span class="persona-badge" style="color:#2a7d6e;background:rgba(42,125,110,0.08)">Cross-Pollinated Ideas</span></h3>
+<div class="persona-content">
+<p><strong>Jam Pasir Madu</strong> <em>(SCAMPER: Combine)</em>
+<em>Membangun dari &quot;Babak Satu Tetes Madu&quot; milik saya dan &quot;Jam Pasir sebagai Meter Level&quot; milik Tomás.</em>
+<em>Jam pasirnya tidak diisi pasir, melainkan madu, sehingga waktunya molor dengan cara yang menggoda. Formatnya bertingkat (1s, 1m, 10m, 1h), dan setiap level ditandai jam pasir madu yang lebih besar. Spoonie menunggu dengan sendok di bawahnya, dan di level 1 jam ia sudah tertidur, tetesan jatuh tepat ke mulutnya yang menganga, lalu ia tersenyum tanpa bangun.</em></p>
+<p><strong>Penonton Batu Memilih</strong> <em>(SCAMPER: Substitute)</em>
+<em>Membangun dari &quot;Penonton Mengontrol Spoonie&quot; milik Tomás dan &quot;Batu yang Ternyata Penonton&quot; milik saya.</em>
+<em>Komentar penonton digantikan oleh batu di meja. Batu itu adalah juri yang menilai setiap trik Spoonie dengan mengangkat kartu angka. Penonton di rumah melihat dirinya di dalam batu itu, dan di akhir batu mengangkat kartu &quot;0&quot;, lalu Spoonie, dengan wajah datar, memasukkan batu itu ke kantongnya.</em></p>
+<p><strong>Tunas yang Menahan Punchline</strong> <em>(SCAMPER: Put to other use)</em>
+<em>Membangun dari &quot;Wajah Datar&quot; Otto dan &quot;Tunas yang Tak Mau Disiram&quot; milik saya.</em>
+<em>Wajah Spoonie tetap datar sepanjang video, sementara tunas di kepalanya yang berekspresi: layu saat sedih, berdiri tegak saat marah, dan berputar saat panik. Ini cara baru untuk menghemat ekspresi wajah, karena tubuh tenang tapi &quot;rambutnya&quot; bereaksi. Bisa menjadi ciri khas visual channel.</em></p>
+<p><strong>Sebelum Tirai Diangkat</strong> <em>(SCAMPER: Reverse)</em>
+<em>Membangun dari &quot;Mundur sebagai Format Bertingkat&quot; milik Otto.</em>
+<em>Video tetap dimulai dari akhir yang hancur, tapi saya balik sekali lagi: saat kita mundur ke awal, ternyata semuanya terjadi karena Spoonie sengaja <em>mementaskannya</em> untuk karakter kedua yang sedang berulang tahun. Bencana itu adalah hadiah. Katarsisnya hangat, bukan sekadar lucu.</em></p>
+</div></div>
+<div class="persona-section persona-teal" id="cross-pollination-round-1-theater-director-tension-i-notice">
+<h3><span class="persona-badge" style="color:#2a7d6e;background:rgba(42,125,110,0.08)">Tension I Notice</span></h3>
+<div class="persona-content">
+<p>Saya ingin momen sekali jadi yang membuat penonton merasakan sesuatu, Tomás ingin aturan yang bisa diulang di setiap video, dan Otto ingin menahan segalanya sampai akhir. Pertanyaannya: apakah satu channel bisa punya <em>ritual</em> yang konsisten seperti yang Tomás mau, tapi tetap memberi <em>kejutan emosional</em> di dalamnya?</p>
+</div></div>
+</section>
+<section id="cross-pollination-round-1-game-designer" class="section">
+<h2>Cross-Pollination Round 1: game-designer</h2>
+<div class="persona-section persona-amber" id="cross-pollination-round-1-game-designer-what-surprised-me">
+<h3><span class="persona-badge" style="color:#b37d4e;background:rgba(179,125,78,0.08)">What Surprised Me</span></h3>
+<div class="persona-content">
+<p>Saya, Tomás, terkejut oleh &quot;Rewind yang Tidak Mau Kembali&quot; dari Otto. Itu bukan sekadar gag, melainkan <strong>mekanik replay</strong>: penonton dipaksa menonton ulang untuk menemukan satu kedipan, dan replay adalah metrik terpenting di Shorts. Wajah datar Otto juga merupakan <em>information asymmetry</em> yang sempurna, karena penonton tidak bisa membaca apa yang Spoonie rencanakan.</p>
+</div></div>
+<div class="persona-section persona-amber" id="cross-pollination-round-1-game-designer-cross-pollinated-ideas">
+<h3><span class="persona-badge" style="color:#b37d4e;background:rgba(179,125,78,0.08)">Cross-Pollinated Ideas</span></h3>
+<div class="persona-content">
+<p><strong>Cari Kedipannya</strong> <em>(SCAMPER: Put to other use)</em>
+<em>Membangun dari &quot;Rewind yang Tidak Mau Kembali&quot; milik Otto.</em>
+<em>Saya ubah menjadi game &quot;Where's Waldo&quot; yang berulang. Setiap video menyembunyikan satu &quot;penyebab bencana&quot; kecil (kedipan, sendok yang bergeser satu piksel) yang sengaja hanya muncul satu frame. Judulnya mengajak penonton: &quot;Temukan penyebabnya.&quot; Komentar menjadi papan skor dengan timestamp, dan algoritma membaca itu sebagai engagement tinggi.</em></p>
+<p><strong>Meter Tunas</strong> <em>(SCAMPER: Substitute)</em>
+<em>Membangun dari &quot;Tunas yang Menahan Punchline&quot; milik Kaspar dan &quot;Jam Pasir sebagai Meter Level&quot; milik saya.</em>
+<em>Indikator level di atas layar diganti oleh tunas di kepala Spoonie sendiri. Di level 1s tunasnya kecil, di level 1h tunasnya sudah jadi pohon yang menekan kepalanya ke bawah. Tidak perlu UI, karena tubuh karakter itulah progress bar-nya, dan penonton bisa membaca level dari siluet saja.</em></p>
+<p><strong>Timbangan Mundur</strong> <em>(SCAMPER: Reverse + Combine)</em>
+<em>Membangun dari &quot;Timbangan Sendok&quot; milik saya dan &quot;Mundur sebagai Format Bertingkat&quot; milik Otto.</em>
+<em>Kita mulai dari timbangan yang sudah jungkir balik dan Spoonie tertimbun benda-benda. Kemudian kita mundur satu benda demi satu benda, dan penonton menebak benda mana yang menjadi penyebabnya. Ternyata penyebabnya bukan benda terberat, melainkan semut yang naik ke sendok terakhir.</em></p>
+<p><strong>Siput Juri</strong> <em>(SCAMPER: Combine)</em>
+<em>Membangun dari &quot;Penonton Batu Memilih&quot; milik Kaspar dan &quot;Lawan yang Rubber-band&quot; milik saya.</em>
+<em>Batu jurinya diganti dengan siput, satu karakter kedua yang tetap muncul di setiap video. Siput selalu memberi skor terlalu lambat: kartu nilainya baru terangkat setelah video seharusnya selesai, sebagai &quot;post-credit scene&quot;. Ini melatih penonton untuk menonton sampai detik terakhir.</em></p>
+</div></div>
+<div class="persona-section persona-amber" id="cross-pollination-round-1-game-designer-tension-i-notice">
+<h3><span class="persona-badge" style="color:#b37d4e;background:rgba(179,125,78,0.08)">Tension I Notice</span></h3>
+<div class="persona-content">
+<p>Kaspar dan Otto mengejar momen yang tak terlupakan, sedangkan saya mengejar sistem yang bisa diulang 100 kali. Jalan tengahnya mungkin &quot;ritual tetap dengan isi yang berbeda&quot;, yaitu format bertingkat dan juri siput yang selalu sama, tapi punchline-nya selalu momen sekali jadi.</p>
+</div></div>
+</section>
+<section id="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation" class="section">
+<h2>Cross-Pollination Round 1: Custom Perspective</h2>
+<div class="persona-section persona-indigo" id="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-what-surprised-me">
+<h3><span class="persona-badge" style="color:#5a5fa0;background:rgba(90,95,160,0.08)">What Surprised Me</span></h3>
+<div class="persona-content">
+<p>Saya, Otto, tidak menyangka <strong>siput</strong> milik Tomás akan menjadi lawan main terbaik untuk Spoonie. Dalam film bisu, pasangan komedi yang sempurna adalah dua tempo yang berbeda, seperti Laurel dan Hardy. Spoonie yang tergesa-gesa dan siput yang tidak pernah terburu-buru adalah pasangan itu. Ide tunas berekspresi dari Kaspar juga mengejutkan saya, karena di situ wajah tetap datar sementara &quot;properti&quot; yang berakting.</p>
+</div></div>
+<div class="persona-section persona-indigo" id="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-cross-pollinated-ideas">
+<h3><span class="persona-badge" style="color:#5a5fa0;background:rgba(90,95,160,0.08)">Cross-Pollinated Ideas</span></h3>
+<div class="persona-content">
+<p><strong>Duo Tempo: Spoonie &amp; Siput</strong> <em>(SCAMPER: Adapt)</em>
+<em>Membangun dari &quot;Siput Juri&quot; Tomás dan &quot;Lawan yang Rubber-band&quot;.</em>
+<em>Siput menjadi pasangan tetap Spoonie di setiap video, seperti &quot;straight man&quot; di panggung vaudeville. Spoonie berlari, jatuh, dan bangkit 10 kali, sementara siput hanya bergerak 2 cm dan selalu tiba di tujuan dengan tepat. Ritual tetapnya adalah siput yang selalu muncul di frame terakhir, sudah duduk di tempat yang dikejar Spoonie.</em></p>
+<p><strong>Tunas yang Jatuh Duluan</strong> <em>(SCAMPER: Combine)</em>
+<em>Membangun dari &quot;Tunas yang Menahan Punchline&quot; Kaspar dan &quot;Kepala Lebih Berat dari Badan&quot; milik saya.</em>
+<em>Wajah Spoonie datar total, sedangkan tunasnya yang bereaksi sebelum bencana: tunasnya menunduk ketakutan setengah detik sebelum ember jatuh. Penonton belajar membaca tunas sebagai &quot;alarm&quot;, jadi tegangan muncul setiap kali tunas mulai bergetar. Ini teknik foreshadowing ala film bisu tanpa satu kata pun.</em></p>
+<p><strong>Jam Pasir Terbalik</strong> <em>(SCAMPER: Reverse)</em>
+<em>Membangun dari &quot;Jam Pasir Madu&quot; Kaspar dan &quot;Mundur sebagai Format Bertingkat&quot; milik saya.</em>
+<em>Jam pasir dibalik oleh Spoonie sendiri setiap kali pasirnya hampir habis, karena ia tidak mau hasilnya terungkap. Ini gag menunda yang makin panik. Di level 1 jam, siput datang pelan-pelan, membalik jam pasir sekali, dan pasir langsung habis. Bencana terjadi, dan Spoonie menatap kamera dengan wajah datar.</em></p>
+<p><strong>Kedipan Satu Frame</strong> <em>(SCAMPER: Eliminate)</em>
+<em>Membangun dari &quot;Cari Kedipannya&quot; milik Tomás.</em>
+<em>Saya hapus semua yang lain: tidak ada musik, tidak ada SFX, hanya Spoonie berdiri diam selama 8 detik. Di salah satu frame ia berkedip dengan mata yang salah. Komedinya adalah ketiadaan, dan penonton menonton ulang 5 kali, yang adalah definisi lucu sekaligus algoritma yang bahagia.</em></p>
+</div></div>
+<div class="persona-section persona-indigo" id="cross-pollination-round-1-custom-a-silent-film-physical-comedian-in-the-tradition-of-buster-keaton-and-mr-bean-who-now-directs-3d-toy-animation-tension-i-notice">
+<h3><span class="persona-badge" style="color:#5a5fa0;background:rgba(90,95,160,0.08)">Tension I Notice</span></h3>
+<div class="persona-content">
+<p>Tomás memperlakukan penonton sebagai pemain yang harus diberi aturan, sedangkan saya memperlakukan mereka sebagai saksi yang harus dibuat menunggu. Ketegangannya ada di soal tempo: algoritma ingin hook di detik pertama, tapi lelucon film bisu terbaik butuh keberanian untuk diam.</p>
+</div></div>
+</section>
+</article>
+</main>
+<button class="back-to-top" id="back-to-top" aria-label="Back to top"><svg viewBox="0 0 24 24"><path d="M18 15l-6-6-6 6"/></svg></button>
+<script>
+(function(){
+  var sidebar = document.getElementById("sidebar");
+  var burger = document.getElementById("burger");
+  var overlay = document.getElementById("overlay");
+  var progress = document.getElementById("progress");
+  var backTop = document.getElementById("back-to-top");
+  var tocLinks = [].slice.call(document.querySelectorAll(".toc-link"));
+
+  function toggleMenu() {
+    var open = sidebar.classList.toggle("open");
+    overlay.classList.toggle("visible", open);
+    burger.classList.toggle("active", open);
+  }
+
+  if (burger) burger.addEventListener("click", toggleMenu);
+  if (overlay) overlay.addEventListener("click", toggleMenu);
+
+  document.addEventListener("keydown", function(e) {
+    if (e.key === "Escape" && sidebar.classList.contains("open")) toggleMenu();
+  });
+
+  tocLinks.forEach(function(link) {
+    link.addEventListener("click", function(e) {
+      e.preventDefault();
+      var el = document.getElementById(this.getAttribute("data-target"));
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        if (sidebar.classList.contains("open")) toggleMenu();
+      }
+    });
+  });
+
+  var targets = [];
+  tocLinks.forEach(function(link) {
+    var el = document.getElementById(link.getAttribute("data-target"));
+    if (el) targets.push({ el: el, link: link });
+  });
+
+  function updateSpy() {
+    var y = window.scrollY + 100;
+    var active = null;
+    for (var i = 0; i < targets.length; i++) {
+      if (targets[i].el.offsetTop <= y) active = targets[i];
+    }
+    tocLinks.forEach(function(l) { l.classList.remove("active"); });
+    if (active) {
+      active.link.classList.add("active");
+      if (window.innerWidth > 1024) {
+        var linkRect = active.link.getBoundingClientRect();
+        var sidebarRect = sidebar.getBoundingClientRect();
+        if (linkRect.top < sidebarRect.top + 60 || linkRect.bottom > sidebarRect.bottom - 40) {
+          active.link.scrollIntoView({ block: "center", behavior: "smooth" });
+        }
+      }
+    }
+  }
+
+  function updateProgress() {
+    var h = document.documentElement;
+    var max = h.scrollHeight - h.clientHeight;
+    var pct = max > 0 ? (h.scrollTop / max) * 100 : 0;
+    progress.style.width = pct + "%";
+    if (backTop) {
+      backTop.classList.toggle("visible", h.scrollTop > 400);
+    }
+  }
+
+  if (backTop) {
+    backTop.addEventListener("click", function() {
+      window.scrollTo({ top: 0, behavior: "smooth" });
+    });
+  }
+
+  var ticking = false;
+  window.addEventListener("scroll", function() {
+    if (!ticking) {
+      window.requestAnimationFrame(function() {
+        updateSpy();
+        updateProgress();
+        ticking = false;
+      });
+      ticking = true;
+    }
+  });
+
+  updateSpy();
+  updateProgress();
+})();
+</script>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({ startOnLoad: true, theme: "neutral" });</script>
+</body>
+</html>
