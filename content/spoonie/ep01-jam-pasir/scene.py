@@ -564,7 +564,7 @@ r.resolution_x, r.resolution_y = RES, RES * 16 // 9
 r.image_settings.file_format = "PNG"
 scene.view_settings.view_transform = "AgX"
 scene.view_settings.look = "AgX - Punchy"
-r.use_persistent_data = True
+r.use_persistent_data = False  # persistent data intermittently rendered the hourglass wood black
 r.use_overwrite = False  # re-running resumes an interrupted render
 
 if FRAME:
