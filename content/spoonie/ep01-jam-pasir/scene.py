@@ -26,7 +26,7 @@ scene.render.fps = FPS
 
 
 # ---------- modelling helpers ----------
-def mat(name, color, rough=0.35, metal=0.0, transmission=0.0, coat=0.0):
+def mat(name, color, rough=0.35, metal=0.0, transmission=0.0, coat=0.0, alpha=1.0):
     m = bpy.data.materials.new(name)
     bsdf = m.node_tree.nodes["Principled BSDF"]
     bsdf.inputs["Base Color"].default_value = (*color, 1)
@@ -34,6 +34,7 @@ def mat(name, color, rough=0.35, metal=0.0, transmission=0.0, coat=0.0):
     bsdf.inputs["Metallic"].default_value = metal
     bsdf.inputs["Transmission Weight"].default_value = transmission
     bsdf.inputs["Coat Weight"].default_value = coat
+    bsdf.inputs["Alpha"].default_value = alpha
     return m
 
 
@@ -144,10 +145,10 @@ GREEN = mat("green", (0.12, 0.5, 0.06), 0.4)
 BLUSH = mat("blush", (0.95, 0.42, 0.38), 0.6)
 STEEL = mat("steel", (0.8, 0.8, 0.82), 0.2, metal=1.0)
 PUDDING = mat("pudding", (0.95, 0.38, 0.6), 0.12, coat=0.6)
-WOOD = mat("woodframe", (0.45, 0.24, 0.1), 0.5)
-GLASS = mat("glass", (0.9, 0.95, 1.0), 0.02, transmission=1.0)
+WOOD = mat("woodframe", (0.6, 0.33, 0.13), 0.6)
+GLASS = mat("glass", (0.7, 0.88, 1.0), 0.15, coat=0.8, alpha=0.25)  # cartoon glass: no refraction
 SAND = mat("sand", (0.95, 0.42, 0.08), 0.8)
-BOWL = mat("bowl", (0.95, 0.95, 0.95), 0.2, coat=0.5)
+BOWL = mat("bowl", (0.95, 0.95, 0.95), 0.45)
 SNAIL_BODY = mat("snailbody", (0.75, 0.82, 0.45), 0.35)
 SHELL = mat("shell", (0.55, 0.28, 0.12), 0.3, coat=0.5)
 SWEAT = mat("sweat", (0.45, 0.75, 1.0), 0.05, coat=1.0)
@@ -155,17 +156,16 @@ SWEAT = mat("sweat", (0.45, 0.75, 1.0), 0.05, coat=1.0)
 table_mat = bpy.data.materials.new("table")
 nt = table_mat.node_tree
 wave = nt.nodes.new("ShaderNodeTexWave")
-wave.inputs["Scale"].default_value = 10.0
-wave.inputs["Distortion"].default_value = 1.5
+wave.inputs["Scale"].default_value = 2.5
+wave.inputs["Distortion"].default_value = 0.4
 ramp = nt.nodes.new("ShaderNodeValToRGB")
-ramp.color_ramp.elements[0].color = (0.2, 0.08, 0.03, 1)
-ramp.color_ramp.elements[1].color = (0.42, 0.19, 0.07, 1)
+ramp.color_ramp.elements[0].color = (0.36, 0.16, 0.06, 1)
+ramp.color_ramp.elements[1].color = (0.46, 0.22, 0.09, 1)
 nt.links.new(wave.outputs["Fac"], ramp.inputs["Fac"])
 nt.links.new(ramp.outputs["Color"], nt.nodes["Principled BSDF"].inputs["Base Color"])
-nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.28
-nt.nodes["Principled BSDF"].inputs["Coat Weight"].default_value = 0.4
+nt.nodes["Principled BSDF"].inputs["Roughness"].default_value = 0.6  # matte, toy-set look
 
-wall_mat = mat("wall", (0.5, 0.52, 0.55), 0.9)
+wall_mat = mat("wall", (0.6, 0.62, 0.66), 1.0)
 
 # ---------- set and lights ----------
 bpy.ops.mesh.primitive_plane_add(size=14)
@@ -174,7 +174,7 @@ bpy.ops.mesh.primitive_plane_add(size=16, location=(0, 3.0, 6), rotation=(math.p
 bpy.context.object.data.materials.append(wall_mat)
 world = bpy.data.worlds.new("world")
 scene.world = world
-world.color = (0.06, 0.06, 0.07)
+world.color = (0.35, 0.36, 0.4)  # bright flat fill keeps shadows soft and cartoony
 
 
 def light(name, kind, loc, rot, energy, size=2.0, color=(1, 1, 1)):
@@ -188,8 +188,8 @@ def light(name, kind, loc, rot, energy, size=2.0, color=(1, 1, 1)):
     return obj
 
 
-light("key", "AREA", (-3, -4, 5), (math.radians(55), 0, math.radians(-35)), 1000, 4, (1.0, 0.95, 0.88))
-light("fill", "AREA", (4, -3, 3), (math.radians(65), 0, math.radians(50)), 350, 5, (0.85, 0.9, 1.0))
+light("key", "AREA", (-3, -4, 5), (math.radians(55), 0, math.radians(-35)), 700, 7, (1.0, 0.96, 0.9))
+light("fill", "AREA", (4, -3, 3), (math.radians(65), 0, math.radians(50)), 300, 7, (0.9, 0.93, 1.0))
 light("rim", "AREA", (0.5, 2.2, 3.5), (math.radians(-45), 0, 0), 500, 3)
 light("sun", "SUN", (0, 0, 5), (math.radians(50), math.radians(-30), 0), 1.2)
 
@@ -462,7 +462,7 @@ cam_data = bpy.data.cameras.new("cam")
 cam_data.sensor_fit = "VERTICAL"
 cam_data.sensor_height = 36
 cam_data.dof.use_dof = True
-cam_data.dof.aperture_fstop = 2.2
+cam_data.dof.aperture_fstop = 4.5
 cam = bpy.data.objects.new("cam", cam_data)
 scene.collection.objects.link(cam)
 scene.camera = cam
@@ -563,7 +563,7 @@ r.motion_blur_shutter = 0.5
 r.resolution_x, r.resolution_y = RES, RES * 16 // 9
 r.image_settings.file_format = "PNG"
 scene.view_settings.view_transform = "AgX"
-scene.view_settings.look = "AgX - Punchy"
+scene.view_settings.look = "AgX - Base Contrast"
 r.use_persistent_data = False  # persistent data intermittently rendered the hourglass wood black
 r.use_overwrite = False  # re-running resumes an interrupted render
 
