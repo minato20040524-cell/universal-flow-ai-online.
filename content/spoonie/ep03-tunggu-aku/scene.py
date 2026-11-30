@@ -1,0 +1,260 @@
+"""Spoonie ep03 "Wait For Me!": a 10 cm Spoonie chases a retreating real camera down a park path.
+
+The plate is Pexels 38867809 played in reverse; cams.json comes from track.py (one solved camera per
+frame). Renders RGBA frames (Spoonie + soft contact shadow) for assemble.sh. The render border follows
+Spoonie each frame, so only the pixels around him are traced.
+Run: python scene.py CAMS_JSON OUT_DIR [--frame N] [--samples 24]
+Units are metres.
+"""
+import json
+import math
+import os
+import sys
+import bpy
+from bpy_extras.object_utils import world_to_camera_view
+from mathutils import Matrix, Vector
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+import rig  # noqa: E402
+from rig import Track, EASES, key, wobble, add, mul  # noqa: E402
+
+args = sys.argv[1:]
+CAMS, OUT = args[0], args[1]
+FRAME = int(args[args.index("--frame") + 1]) if "--frame" in args else None
+SAMPLES = int(args[args.index("--samples") + 1]) if "--samples" in args else 24
+
+data = json.load(open(CAMS))
+cams = data["cams"]
+PLATE_END = len(cams)  # 327
+HOLD = 45  # freeze-frame tail with Spoonie on the lens
+END = PLATE_END + HOLD
+FPS = 30
+
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene
+scene.frame_start, scene.frame_end = 1, END
+scene.render.fps = FPS
+
+
+def cam_frame(f):
+    """World position and right/down/forward axes of the solved camera at frame f."""
+    c = cams[min(f, PLATE_END) - 1]
+    R = Matrix(c["R"])
+    return Vector(c["C"]), Vector(R[0]), Vector(R[1]), Vector(R[2])
+
+
+# ---------- camera ----------
+F = data["K"][0][0]
+cam_data = bpy.data.cameras.new("cam")
+cam_data.sensor_fit = "VERTICAL"
+cam_data.sensor_height = 36
+cam_data.lens = F * 36 / data["height"]
+cam_data.clip_start = 0.005
+cam = bpy.data.objects.new("cam", cam_data)
+scene.collection.objects.link(cam)
+scene.camera = cam
+for f in range(1, END + 1):
+    C, right, down, fwd = cam_frame(f)
+    cam.matrix_world = Matrix.Translation(C) @ Matrix((right, -down, -fwd)).transposed().to_4x4()
+    cam.keyframe_insert("location", frame=f)
+    cam.keyframe_insert("rotation_euler", frame=f)
+
+# ---------- ground and overcast light ----------
+bpy.ops.mesh.primitive_plane_add(size=80, location=(0, -4, 0))
+ground = bpy.context.object
+ground.data.materials.append(rig.mat("asphalt_bounce", (0.42, 0.42, 0.4), 0.9))
+ground.is_shadow_catcher = True
+world = bpy.data.worlds.new("world")
+scene.world = world
+world.use_nodes = True
+world.node_tree.nodes["Background"].inputs["Color"].default_value = (0.78, 0.82, 0.86, 1)  # grey sky
+world.node_tree.nodes["Background"].inputs["Strength"].default_value = 1.1
+sky = bpy.data.lights.new("sky_soft", "AREA")
+sky.energy, sky.size, sky.color = 60, 8, (0.95, 0.97, 1.0)
+sky_obj = bpy.data.objects.new("sky_soft", sky)
+scene.collection.objects.link(sky_obj)
+sky_obj.location = (0, -2, 6)
+
+# ---------- Spoonie, 10 cm tall ----------
+sp = rig.build_spoonie(scene)
+SCALE = 0.10 / 2.4
+sp["root"].scale = (SCALE,) * 3
+HEAD_UP = 1.74 * SCALE  # head centre above the feet
+
+# distance from the camera's ground point along its view direction, and the beats
+STAND, NOTICE, RUN, TIRED, STOP, LEAP, HIT = 1, 40, 55, 190, 245, 300, PLATE_END
+dist = Track(1.9).add(NOTICE, 2.25, "linear").add(RUN + 10, 2.35).add(TIRED, 2.5, "linear")
+
+
+def ground_basis(f):
+    C, right, down, fwd = cam_frame(f)
+    g_fwd = Vector((fwd.x, fwd.y, 0)).normalized()
+    g_right = Vector((right.x, right.y, 0)).normalized()
+    return Vector((C.x, C.y, 0)), g_fwd, g_right
+
+
+# world positions: tied to the camera while he keeps up, fixed once he stops
+positions = {}
+for f in range(1, LEAP + 1):
+    G, g_fwd, g_right = ground_basis(f)
+    if f <= STAND + NOTICE - 1:
+        p = positions.get(1) or (G + g_fwd * 1.9 + g_right * 0.05)  # stands still while the camera starts
+    elif f <= TIRED:
+        p = G + g_fwd * dist.at(f) + g_right * (0.05 + 0.04 * math.sin(f * 0.05))
+    elif f <= STOP:
+        t = (f - TIRED) / (STOP - TIRED)
+        prev = positions[f - 1]
+        speed = 0.8 * (1 - EASES["in"](t))  # slows down from the camera's walking speed
+        step = (G - prev)
+        step.z = 0
+        p = prev + step.normalized() * speed / FPS
+    elif f < LEAP - 12:
+        p = positions[f - 1]  # stopped, panting
+    else:
+        prev = positions[f - 1]
+        step = (G - prev)
+        step.z = 0
+        p = prev + step.normalized() * 1.6 / FPS  # run-up sprint
+    positions[f] = Vector(p)
+
+# leap: parabola from the take-off point to just in front of the lens
+P0 = positions[LEAP]
+C_hit, right_hit, down_hit, fwd_hit = cam_frame(HIT)
+LENS = C_hit + fwd_hit * 0.06 - down_hit * 0.0  # head centre lands here
+for f in range(LEAP + 1, END + 1):
+    if f <= HIT:
+        t = (f - LEAP) / (HIT - LEAP)
+        target = LENS - Vector((0, 0, HEAD_UP))  # root so that the head meets the lens
+        p = P0.lerp(target, EASES["in"](t)) + Vector((0, 0, 0.45 * math.sin(math.pi * t) * (1 - t)))
+    else:
+        slide = EASES["in"](min(1, (f - HIT) / HOLD)) * 0.025
+        p = LENS - Vector((0, 0, HEAD_UP)) + down_hit * slide
+    positions[f] = Vector(p)
+
+# ---------- performance ----------
+FACE_TIMELINE = [(1, "neutral"), (NOTICE + 2, "shock"), (RUN, "panic"), (95, "smug"), (TIRED, "worried"),
+                 (TIRED + 25, "panic"), (STOP + 10, "deadpan"), (LEAP - 22, "smug"), (LEAP, "shock"),
+                 (HIT, "deadpan"), (HIT + 22, "smug")]
+
+
+def face_at(f):
+    return [n for s, n in FACE_TIMELINE if s <= f][-1]
+
+
+def ground_speed(f):
+    if f <= 1 or f > LEAP:
+        return 0.0
+    d = positions[f] - positions[f - 1]
+    d.z = 0
+    return d.length * FPS
+
+
+phase = 0.0
+BLINKS = [25, 120, 230, 270, HIT + 12]
+REST = {1: (0, -0.08, 0), -1: (0, 0.08, 0)}
+for f in range(1, END + 1):
+    pos = positions[f]
+    C, right, down, fwd = cam_frame(f)
+    to_cam = Vector((C.x - pos.x, C.y - pos.y, 0))
+    yaw = math.atan2(to_cam.x, -to_cam.y)  # front (-y) faces the camera
+    speed = ground_speed(f)
+    running = speed > 0.05
+    stride = 0.09  # metres per full leg cycle at a sprint
+    phase += 2 * math.pi * speed / stride / FPS
+    amt = min(1.0, speed / 0.5)
+    name = face_at(f)
+
+    flying = LEAP < f <= HIT
+    on_lens = f > HIT
+    lean = 0.28 * amt if running else 0.0
+    pant = 0.0
+    if STOP < f < LEAP - 12:  # panting: shoulders heave
+        pant = 0.06 * abs(math.sin(f * 0.45))
+    tilt_back = 0.0
+    if on_lens:
+        # face squashed on the glass, looking straight down the lens
+        look = -fwd_hit
+        yaw = math.atan2(look.x, -look.y)
+        tilt_back = math.atan2(-fwd_hit.z, math.hypot(fwd_hit.x, fwd_hit.y))
+    bounce = abs(math.sin(phase)) * 0.006 * amt
+    key(sp["root"], f, location=pos + Vector((0, 0, bounce)), rotation_euler=(lean - tilt_back, 0, yaw))
+
+    squash = (1, 1, 1 + pant * 0.3)
+    if f in range(HIT, HIT + 4):
+        squash = (1.25, 0.45, 1.25)  # splat on the glass
+    elif on_lens:
+        squash = (1.12, 0.6, 1.12)
+    elif flying:
+        squash = (0.92, 0.92, 1.12)
+    elif LEAP - 4 <= f <= LEAP:
+        squash = (1.12, 1.12, 0.8)  # crouch before the jump
+    key(sp["bob"], f, scale=squash, rotation_euler=(0, 0.08 * math.sin(phase) * amt, 0))
+
+    for side in (-1, 1):
+        swing = math.sin(phase + (0 if side > 0 else math.pi))
+        key(sp["legs"][side], f, rotation_euler=(0.9 * swing * amt if not flying else -0.6, 0, 0))
+        if flying or on_lens:
+            arm = (-2.6, -side * 0.9, 0)  # arms spread like a flying squirrel
+        elif STAND <= f < NOTICE and side == 1:
+            arm = (-2.8, 0.2 * math.sin(f * 0.6), 0)  # waving at the camera
+        elif running:
+            arm = (-0.9 * swing * amt - 0.2, REST[side][1], 0)
+        else:
+            arm = add(REST[side], (pant * 2, 0, 0))
+        key(sp["shoulder"][side], f, rotation_euler=add(arm, (0.03 * wobble(f, 0.08, side * 3), 0, 0)))
+
+    blink = 1.0
+    for b in BLINKS:
+        if 0 <= f - b < 4:
+            blink = (1.0, 0.15, 0.15, 0.6)[f - b]
+    rig.pose_face(sp, f, name, look=(0, 0.1), blink=blink)
+    jitter = (0.04 * wobble(f, 1.7), 0, 0.03 * wobble(f, 1.3, 2)) if name == "panic" else (0, 0, 0)
+    key(sp["head"], f, rotation_euler=add((0.15 * amt, 0, 0), jitter))
+    amp = {"worried": 0.25, "panic": 0.45, "shock": 0.35}.get(name, 0.05)
+    key(sp["sprout"], f, rotation_euler=(0.5 * amt, amp * wobble(f, 2.4 if amp > 0.1 else 0.15), 0))
+
+# ---------- render border follows Spoonie ----------
+r = scene.render
+
+
+def follow_spoonie(scn, *_):
+    f = scn.frame_current
+    pos = positions[min(max(f, 1), END)]
+    pts = [pos + Vector((dx, dy, dz)) for dx in (-0.12, 0.12) for dy in (-0.12, 0.12) for dz in (0, 0.13)]
+    co = [world_to_camera_view(scn, cam, p) for p in pts]
+    xs = [c.x for c in co if c.z > 0]
+    ys = [c.y for c in co if c.z > 0]
+    if not xs:
+        r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = 0, 0.01, 0, 0.01
+        return
+    pad = 0.04
+    r.border_min_x, r.border_max_x = max(0, min(xs) - pad), min(1, max(xs) + pad)
+    r.border_min_y, r.border_max_y = max(0, min(ys) - pad), min(1, max(ys) + pad)
+
+
+bpy.app.handlers.frame_change_pre.append(follow_spoonie)
+
+r.engine = "CYCLES"
+scene.cycles.device = "CPU"
+scene.cycles.samples = SAMPLES
+scene.cycles.use_denoising = True
+scene.cycles.max_bounces = 6
+r.film_transparent = True
+r.use_motion_blur = True
+r.motion_blur_shutter = 0.5
+r.resolution_x, r.resolution_y = data["width"], data["height"]
+r.use_border, r.use_crop_to_border = True, False
+r.image_settings.file_format = "PNG"
+r.image_settings.color_mode = "RGBA"
+scene.view_settings.view_transform = "Standard"
+r.use_persistent_data = False
+r.use_overwrite = False
+
+if FRAME:
+    scene.frame_set(FRAME)
+    follow_spoonie(scene)
+    r.filepath = f"{OUT}/test_{FRAME:04d}.png"
+    bpy.ops.render.render(write_still=True)
+else:
+    r.filepath = f"{OUT}/f_"
+    bpy.ops.render.render(animation=True)
