@@ -3,3 +3,7 @@ dist
 .turbo
 *.log
 .env
+
+# Spark session state
+.claude/*.local.md
+.claude/*.local.json
