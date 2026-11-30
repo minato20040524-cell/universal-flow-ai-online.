@@ -12,3 +12,7 @@
   build and time the video to their recording.
 - Hook: Spoonie must be on screen and moving in frame 1, with a curiosity hook in the first 1-2 s
   (ep02 opened on an empty mug for 1.7 s and only 18% of viewers stayed). No empty establishing shots.
+- Hook technique (research/hooks.md): frame 1 shows Spoonie mid-action on the story's best beat, with his goal
+  and obstacle readable within 1 s; 3-5 words of text that add to the image, shown from frame 1 to 2.5 s; an SFX
+  on frame 1; narration starts by 0.3 s and never opens with an introduction ("This is Spoonie"); a visual change
+  every 2-3 s; the ending loops back into the opening. Viewed-vs-swiped < 60% means change only the first second.
