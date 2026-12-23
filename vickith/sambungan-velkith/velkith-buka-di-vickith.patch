@@ -36,7 +36,7 @@
 +vec2 aman(vec2 g,float b){return vec2(abs(g.x)<=b?g.x:(g.x>b?b:(g.x<-b?-b:0.)),abs(g.y)<=b?g.y:(g.y>b?b:(g.y<-b?-b:0.)));}
 +// Lubang cacing sungguhan: tabung berjari-jari 1 yang berbelok (sumbu B*z*z), kamera di porosnya.
 +// Mengembalikan jarak ke dinding; h = titik pada penampang tabung.
-+float tabung(vec2 p,vec2 B,float R,float akhir,out vec2 h){float z=.02,lb=length(B),lp=length(p);for(int i=0;i<18;i++){h=p*z-B*z*z;float g=max(R-length(h),0.),k=lp+2.*lb*z;z+=2.*g/(k+sqrt(k*k+4.*lb*g)+1e-3);if(z>akhir)break;}h=p*z-B*z*z;return z;}
++float tabung(vec2 p,vec2 B,float R,float akhir,out vec2 h){float z=.02,lb=length(B),lp=length(p);for(int i=0;i<18;i++){h=p*z-B*z*z;float g=max(R-length(h),0.),k=lp+2.*lb*z;z=min(akhir*1.02,z+2.*g/(k+sqrt(k*k+4.*lb*g)+1e-3));}h=p*z-B*z*z;return z;}
 +vec4 kain(vec2 k){float b=fract(k.x+.5);vec2 dx=dFdx(k),dy=dFdy(k),ex=vec2(dFdx(b),dx.y),ey=vec2(dFdy(b),dy.y);bool j=abs(dx.x)+abs(dy.x)>abs(ex.x)+abs(ey.x);if(j){dx=ex;dy=ey;}dx=aman(dx,4.);dy=aman(dy,4.);
 + float x=textureGrad(serat,k*vec2(2.,.075),dx*vec2(2.,.075),dy*vec2(2.,.075)).r;vec2 w=vec2((x-.5)*.22,(x-.5)*.10);
 + return vec4(x,textureGrad(serat,k*vec2(3.,.105)+w+.3,dx*vec2(3.,.105),dy*vec2(3.,.105)).g,textureGrad(serat,k*vec2(3.,.105)+w+vec2(.3,.336),dx*vec2(3.,.105),dy*vec2(3.,.105)).g,textureGrad(serat,k*vec2(9.,.030)+w,dx*vec2(9.,.030),dy*vec2(9.,.030)).b);}
