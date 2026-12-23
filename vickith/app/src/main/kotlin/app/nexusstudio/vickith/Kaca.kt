@@ -53,7 +53,7 @@ object Langit {
     }
 }
 
-/** Menjalankan cahaya dan langit. Beristirahat setelah 90 detik tanpa sentuhan supaya baterai awet. */
+/** Menjalankan cahaya dan langit. Beristirahat setelah 10 menit tanpa sentuhan supaya baterai awet; hitungannya mulai lagi setiap aplikasi tampil. */
 @Composable
 fun Denyut(g: Panggung, diam: Boolean, sentuh: () -> Long) {
     val c = LocalContext.current; val l = Kerja.layar
@@ -66,7 +66,10 @@ fun Denyut(g: Panggung, diam: Boolean, sentuh: () -> Long) {
         val t0 = System.nanoTime(); var lalu = withFrameNanos { it }; var waktu = Cahaya.fase
         if (diam) { Langit.maju(g, 9f, l); Langit.hemat = 3; return@LaunchedEffect }
         while (true) withFrameNanos {
-            val d = ((it - lalu) / 1e9f).coerceIn(0f, .05f); lalu = it; Langit.nanos = it; val lelah = l !is Kerja.Layar.Proses && !g.aktif && System.nanoTime() - max(t0, sentuh()) > 90_000_000_000
+            val d = ((it - lalu) / 1e9f).coerceIn(0f, .05f); lalu = it; Langit.nanos = it
+            // Di balik film perpindahan semuanya diam di tempat, lalu lanjut persis dari gambar yang sama.
+            if (Lipat.menutup && Langit.siap && !g.aktif) return@withFrameNanos
+            val lelah = l !is Kerja.Layar.Proses && !g.aktif && System.nanoTime() - max(t0, max(sentuh(), Kerja.bangun)) > 600_000_000_000
             Langit.hemat = if (g.aktif) 0 else if (lelah) 3 else if (l is Kerja.Layar.Proses) 2 else 1
             Langit.jam = if (g.aktif) g.jam else Langit.jam + d; Langit.maju(g, d, l)
             if (!lelah) { waktu += d * .055f; Cahaya.fase = waktu }

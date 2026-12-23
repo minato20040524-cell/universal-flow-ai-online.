@@ -183,7 +183,9 @@ private val uji = Build.FINGERPRINT == "robolectric"
 @Composable
 fun LatarDunia(g: Panggung) {
     if (uji) return
-    AndroidView({ c -> DuniaView(c, { s, ns -> Langit.saat(s, g, ns) }, { s, t -> Langit.saat(s, g, 0, t) }) }, Modifier.fillMaxSize())
+    // Kanvasnya hidup lebih lama daripada satu panggung, jadi ia selalu bertanya panggung mana yang sedang dipakai.
+    val kini by rememberUpdatedState(g)
+    AndroidView({ c -> DuniaView(c, { s, ns -> Langit.saat(s, kini, ns) }, { s, t -> Langit.saat(s, kini, 0, t) }) }, Modifier.fillMaxSize())
 }
 
 /** Menjalankan waktu panggung dan menerima ketukan untuk melewati. */

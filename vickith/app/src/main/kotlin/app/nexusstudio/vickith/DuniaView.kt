@@ -15,16 +15,22 @@ import kotlin.math.*
  * jadi resolusi dalamnya sudah pas sejak gambar pertama dan geraknya rata di HP cepat maupun lambat.
  */
 class DuniaView(c: Context, private val isi: (Dunia.Saat, Long) -> Unit, private val coba: (Dunia.Saat, Float) -> Unit) : TextureView(c), TextureView.SurfaceTextureListener {
+    /** Kekuatan GPU cukup diukur sekali selama aplikasi hidup. */
+    private companion object { @Volatile var irama: Irama? = null }
     @Volatile private var jalan = false; @Volatile private var tampak = true; private var utas: Thread? = null; @Volatile private var putaran: Looper? = null
     init { surfaceTextureListener = this; isOpaque = true }
 
-    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-        jalan = true; utas = Thread({ try { gambar(st, w, h) } catch (e: Exception) { android.util.Log.w("Vickith", "dunia tidak bisa digambar", e); Langit.siap = true; post { visibility = GONE } } }, "dunia").apply { priority = Thread.MAX_PRIORITY; start() }
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) = nyalakan(st, w, h)
+    private var ulang = 0
+    private fun nyalakan(st: SurfaceTexture, w: Int, h: Int) {
+        jalan = true; utas = Thread({ try { gambar(st, w, h)
+            // GPU kadang menarik kembali permukaannya saat aplikasi ke belakang. Selama kanvasnya masih ada, mulai lagi.
+            post { if (jalan && isAvailable && ulang++ < 5) nyalakan(st, w, h) } } catch (e: Exception) { android.util.Log.w("Vickith", "dunia tidak bisa digambar", e); Langit.siap = true; post { visibility = GONE } } }, "dunia").apply { priority = Thread.MAX_PRIORITY; start() }
     }
     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
     override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { jalan = false; putaran?.quit(); utas?.join(1500); utas = null; return true }
-    override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); tampak = v == VISIBLE }
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { Langit.siap = false; jalan = false; putaran?.quit(); utas?.join(1500); utas = null; return true }
+    override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); tampak = v == VISIBLE; if (!tampak) return; ulang = 0; val st = surfaceTexture; if (jalan && st != null && utas?.isAlive == false) nyalakan(st, width, height) }
 
     private fun gambar(st: SurfaceTexture, w: Int, h: Int) {
         val z = min(1f, 960f / min(w, h)); val lw = (w * z).toInt(); val lh = (h * z).toInt(); st.setDefaultBufferSize(lw, lh)
@@ -32,17 +38,18 @@ class DuniaView(c: Context, private val isi: (Dunia.Saat, Long) -> Unit, private
         EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_NONE), 0, cfg, 0, 1, v, 0)
         val c = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0); val s = EGL14.eglCreateWindowSurface(d, cfg[0], st, intArrayOf(EGL14.EGL_NONE), 0)
         try {
-            check(EGL14.eglMakeCurrent(d, s, s, c)) { "EGL" }; val lukis = LukisDunia(context); val saat = Dunia.Saat(); val atur = Irama()
+            check(EGL14.eglMakeCurrent(d, s, s, c)) { "EGL" }; val lukis = LukisDunia(context); val saat = Dunia.Saat(); val atur = irama ?: Irama()
             fun lukis(q: Float, sampel: Int): Float { val m = System.nanoTime(); lukis.gambar(saat, (lw * q).toInt(), (lh * q).toInt(), lw, lh, sampel); glFinish(); return (System.nanoTime() - m) / 1e6f }
             // Tiga adegan dengan beban berbeda: lorong, logo di depan lubang hitam, dan latar di balik panel.
             val batas = System.nanoTime() + 1_500_000_000
-            for (a in 0..2) { coba(saat, floatArrayOf(.65f, 3.7f, Panggung.AKHIR)[a]); var x = Float.MAX_VALUE; for (n in 0 until 5) { if (!jalan) return; x = min(x, lukis(.5f, Irama.sampel(a, .5f))); if (System.nanoTime() > batas) break }; atur.ukur(a, .5f, x) }
+            if (irama == null) for (a in 0..2) { coba(saat, floatArrayOf(.65f, 3.7f, Panggung.AKHIR)[a]); var x = Float.MAX_VALUE; for (n in 0 until 5) { if (!jalan) return; x = min(x, lukis(.5f, Irama.sampel(a, .5f))); if (System.nanoTime() > batas) break }; atur.ukur(a, .5f, x) }
             if (BuildConfig.DEBUG) android.util.Log.i("Vickith", "irama ${atur.skala.toList()}")
-            Looper.prepare(); putaran = Looper.myLooper(); val detak = Choreographer.getInstance(); var ke = 0; var sudah = false
+            irama = atur; Looper.prepare(); putaran = Looper.myLooper(); val detak = Choreographer.getInstance(); var ke = 0; var sudah = false
             val tiap = object : Choreographer.FrameCallback {
                 override fun doFrame(ns: Long) {
                     if (!jalan) { Looper.myLooper()!!.quit(); return }
-                    val hemat = Langit.hemat; if (!tampak || (hemat == 3 && sudah)) { detak.postFrameCallbackDelayed(this, 80); return }
+                    val hemat = Langit.hemat; if (Lipat.menutup && Langit.siap) { detak.postFrameCallbackDelayed(this, 16); return }
+                    if (!tampak || (hemat == 3 && sudah)) { detak.postFrameCallbackDelayed(this, 80); return }
                     detak.postFrameCallback(this); ke++
                     if (ke % atur.lompat(hemat) != 0) return
                     isi(saat, ns); val a = if (saat.lorong > 0) 0 else if (hemat == 0) 1 else 2; val q = atur.skala[a]; val biaya = lukis(q, Irama.sampel(a, q)); atur.catat(a, biaya)

@@ -44,25 +44,42 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
+        // Datang dari Velkith: layarnya dibuka dari permata, jadi film pembuka yang panjang tidak perlu.
+        val lipat = b == null && intent.getBooleanExtra("dari_velkith", false)
+        Lipat.siap = { Kerja.layar !is Kerja.Layar.Memuat && Langit.siap && (Panggung.kini?.ukuran?.width ?: 0f) > 0f }
         if (b == null) terima(intent)
         val uji = BuildConfig.DEBUG.let { if (it && intent.hasExtra("beku")) intent.getFloatExtra("beku", 0f) else null }
         val diam = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val bening = BuildConfig.DEBUG && intent.getBooleanExtra("bening", false); if (bening) window.setBackgroundDrawable(null)
         // 60 gambar per detik yang rata lebih mulus daripada 120 yang tersendat.
         window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
-        setContent { MaterialTheme(darkColorScheme(primary = Mawar, onPrimary = Color(0xFF2A1A1F), background = Color(0xFF0A0B0E), surface = Kartu, onSurface = Teks, onBackground = Teks), typography = Typography(bodyLarge = TextStyle(fontFamily = Geist, letterSpacing = (-.2).sp), labelLarge = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium))) { Surface(color = Color.Transparent) { Aplikasi(pembuka = uji != null || (b == null && !diam), beku = uji, bening = bening, diam = diam) } } }
+        setContent { MaterialTheme(darkColorScheme(primary = Mawar, onPrimary = Color(0xFF2A1A1F), background = Color(0xFF0A0B0E), surface = Kartu, onSurface = Teks, onBackground = Teks), typography = Typography(bodyLarge = TextStyle(fontFamily = Geist, letterSpacing = (-.2).sp), labelLarge = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium))) { Surface(color = Color.Transparent) { Aplikasi(pembuka = uji != null || (b == null && !diam && !lipat), beku = uji, bening = bening, diam = diam) } } }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); terima(i) }
+
+    private fun dariSaklar(i: Intent?) = i?.action == null && i?.getBooleanExtra("dari_velkith", false) == true
+    override fun onStart() { super.onStart(); Kerja.bangun = System.nanoTime() }
+
+    private val sentuhan = android.graphics.PointF()
+    override fun dispatchTouchEvent(e: android.view.MotionEvent): Boolean { sentuhan.set(e.x, e.y); return super.dispatchTouchEvent(e) }
+
+    /** Melipat layar dan membuka Velkith. */
+    @Suppress("DEPRECATION")
+    fun keVelkith(i: Intent) = Lipat.pergi(this, sentuhan) { t ->
+        runCatching { startActivity(i.putExtra("dari_vickith", true).putExtra(Lipat.TEMU, t), android.app.ActivityOptions.makeCustomAnimation(this, 0, 0).toBundle()); overridePendingTransition(0, 0) }
+            .onFailure { Kerja.galat = "Velkith tidak bisa dibuka" }.isSuccess
+    }
 
     @Suppress("DEPRECATION")
     private fun terima(i: Intent?): Boolean {
         // Saklar di Velkith: tanpa video. Pekerjaan yang sedang terbuka dibiarkan apa adanya.
-        if (i?.action == null && i?.getBooleanExtra("dari_velkith", false) == true) { if (Kerja.layar is Kerja.Layar.Dasbor) Kerja.portal++; return true }
+        if (dariSaklar(i)) { Lipat.datang(this, i); return true }
         if (i?.action != Intent.ACTION_SEND) return false
         val u = (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else i.getParcelableExtra(Intent.EXTRA_STREAM)) ?: return false
         // Hanya file yang benar-benar diserahkan aplikasi lain, bukan jalur mentah atau file kami sendiri.
         if (u.scheme != "content" || u.authority?.startsWith(packageName) == true) return false
-        val v = i.getBooleanExtra("dari_velkith", false); if (v && Kerja.layar !is Kerja.Layar.Proses) Kerja.portal++; Kerja.buka(applicationContext, u, v); return true
+        // Video dari Velkith: bintangnya menunggu sampai videonya terbaca, lalu mekar langsung menjadi layar pengaturannya.
+        val v = i.getBooleanExtra("dari_velkith", false); Kerja.buka(applicationContext, u, v); if (v) Lipat.datang(this, i) else Lipat.buang(); return true
     }
 }
 
@@ -73,7 +90,7 @@ private fun mb(b: Long) = ukuran(b)
 
 @Composable
 private fun Aplikasi(pembuka: Boolean, beku: Float?, bening: Boolean, diam: Boolean) {
-    val c = LocalContext.current; val awal = remember { Kerja.portal }; val g = remember(Kerja.portal) { Panggung(if (Kerja.portal == awal) pembuka else !diam) }; val tirai = g.aktif
+    val c = LocalContext.current; val g = remember { Panggung(pembuka) }; val tirai = g.aktif
     var logo by remember { mutableStateOf<Rect?>(null) }; var nama by remember { mutableStateOf<Rect?>(null) }; val l = Kerja.layar
     BackHandler(l !is Kerja.Layar.Dasbor && l !is Kerja.Layar.Proses) { Kerja.layar = Kerja.Layar.Dasbor }
     g.jumlah = if (l is Kerja.Layar.Atur) 9 else 6
@@ -85,7 +102,7 @@ private fun Aplikasi(pembuka: Boolean, beku: Float?, bening: Boolean, diam: Bool
             Row(Modifier.fillMaxWidth().padding(20.dp, 14.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tanda(46.dp, Modifier.onGloballyPositioned { logo = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f })
                 Spacer(Modifier.width(14.dp)); Nama(15.dp, Modifier.onGloballyPositioned { nama = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f }.semantics { contentDescription = "Vickith" })
-                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) { var v by remember { mutableStateOf(c.packageManager.getLaunchIntentForPackage(VELKITH)) }; androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { v = c.packageManager.getLaunchIntentForPackage(VELKITH); onPauseOrDispose { } }; Row(Modifier.tekan { val i = v; if (i == null) toko(c) else runCatching { c.startActivity(i) }.onFailure { Kerja.galat = "Velkith tidak bisa dibuka" } }.kaca(18.dp, geser = .5f, kuat = .8f).padding(13.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) { Gambar(if (v != null) Ikon.TUKAR else Ikon.UNDUH, 15.dp, Mawar); Spacer(Modifier.width(7.dp)); Text(if (v != null) "Ke Velkith" else "Pasang Velkith", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) } }
+                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) { var v by remember { mutableStateOf(c.packageManager.getLaunchIntentForPackage(VELKITH)) }; androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { v = c.packageManager.getLaunchIntentForPackage(VELKITH); onPauseOrDispose { } }; Row(Modifier.tekan { val i = v; if (i == null) toko(c) else (c as? MainActivity)?.keVelkith(i) }.kaca(18.dp, geser = .5f, kuat = .8f).padding(13.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) { Gambar(if (v != null) Ikon.TUKAR else Ikon.UNDUH, 15.dp, Mawar); Spacer(Modifier.width(7.dp)); Text(if (v != null) "Ke Velkith" else "Pasang Velkith", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) } }
                 if (!tirai && (l is Kerja.Layar.Atur || l is Kerja.Layar.Selesai)) TextButton({ Kerja.layar = Kerja.Layar.Dasbor }) { Text("Tutup", color = Redup) }
             }
             AnimatedContent(l, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(260, 60)) + slideInVertically(tween(380, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))) { it / 14 }) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) }, contentKey = { it::class }, label = "layar") { s ->
