@@ -203,7 +203,8 @@ object Lipat {
 
         private fun gambar(s: Surface, w: Int, h: Int) {
             val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY); val v = IntArray(2); check(EGL14.eglInitialize(d, v, 0, v, 1)); val cfg = arrayOfNulls<EGLConfig>(1)
-            for (n in intArrayOf(4, 2, 0)) if (cfg[0] == null) EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_SAMPLE_BUFFERS, if (n > 0) 1 else 0, EGL14.EGL_SAMPLES, n, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_NONE), 0, cfg, 0, 1, v, 0)
+            // Bila tidak ada yang cocok, Android tetap mengisi lariknya; yang menentukan hanya jumlahnya.
+            v[0] = 0; for (n in intArrayOf(4, 2, 0)) if (v[0] == 0) EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_SAMPLE_BUFFERS, if (n > 0) 1 else 0, EGL14.EGL_SAMPLES, n, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_NONE), 0, cfg, 0, 1, v, 0)
             val c = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0); val e = EGL14.eglCreateWindowSurface(d, cfg[0], s, intArrayOf(EGL14.EGL_NONE), 0)
             try {
                 check(EGL14.eglMakeCurrent(d, e, e, c)) { "EGL" }; val l = Pelukis(a, w, h); layar?.let { l.muat(it) }; baru = false

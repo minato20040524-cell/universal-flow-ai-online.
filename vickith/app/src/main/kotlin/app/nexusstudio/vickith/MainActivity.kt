@@ -44,7 +44,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
         super.onCreate(b); Contoh.siapkan()
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
-        Selera.baca(this); Lipat.siap = { Kerja.layar !is Kerja.Layar.Memuat && Langit.siap }
+        Selera.baca(this); Langit.terlihat = false; Lipat.siap = { Kerja.layar !is Kerja.Layar.Memuat && Langit.siap && Langit.terlihat }
         // Aplikasi selalu lahir dari permata, juga saat dibuka dari ikonnya: bintangnya menyala sebentar, lalu mekar menjadi layar.
         if (b == null && !terima(intent)) Lipat.datang(this, Intent().putExtra(Lipat.TEMU, SystemClock.uptimeMillis() + 420))
         val diam = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
@@ -93,7 +93,14 @@ private fun Aplikasi(diam: Boolean) {
     Box(Modifier.fillMaxSize().onSizeChanged { lebar = it.width.toFloat() }.pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); sentuh = System.nanoTime() } } }) {
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF14171D), .4f to Color(0xFF0C0E12), 1f to Color(0xFF08090B))))
         if (Build.FINGERPRINT != "robolectric") AndroidView({ x -> LatarView(x) { s, ns, w, h -> Langit.saat(s, ns, w, h) } }, Modifier.fillMaxSize()); Denyut(diam, { lebar }) { sentuh }
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+        // Isi menunggu gambar pertama latarnya, supaya layar tidak pernah tampil setengah jadi.
+        val pandang = androidx.compose.ui.platform.LocalView.current
+        var jadi by remember { mutableStateOf(Build.FINGERPRINT == "robolectric") }
+        LaunchedEffect(Unit) { val t = SystemClock.uptimeMillis(); while (!Langit.siap && SystemClock.uptimeMillis() - t < 6000) kotlinx.coroutines.delay(16); jadi = true; repeat(2) { withFrameNanos { } }
+            // Android memberi tahu saat gambar itu benar-benar sudah disajikan GPU; menunggu beberapa detak saja bisa meleset di HP lambat.
+            val w = pandang.viewTreeObserver; if (Build.VERSION.SDK_INT >= 29 && w.isAlive && pandang.isHardwareAccelerated) { w.registerFrameCommitCallback { Langit.terlihat = true }; pandang.invalidate() } else { repeat(8) { withFrameNanos { } }; Langit.terlihat = true } }
+        val nampak by androidx.compose.animation.core.animateFloatAsState(if (jadi) 1f else 0f, if (Lipat.sibuk) androidx.compose.animation.core.snap() else tween(280), label = "isi")
+        Column(Modifier.fillMaxSize().graphicsLayer { alpha = nampak }.safeDrawingPadding()) {
             Row(Modifier.fillMaxWidth().padding(20.dp, 14.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tanda(46.dp)
                 Spacer(Modifier.width(14.dp)); Nama(15.dp, Modifier.semantics { contentDescription = "Vickith" })

@@ -33,6 +33,8 @@ object Langit {
     @Volatile var hemat = 1
     /** Gambar pertama sudah keluar dari GPU (atau GPU-nya tidak bisa); film perpindahan menunggu ini. */
     @Volatile var siap = false
+    /** Isi layar sudah digambar di atas latar yang jadi; baru sekarang film pembuka boleh memotretnya. */
+    @Volatile var terlihat = false
     @Volatile private var nanos = 0L; @Volatile private var jam = 0f; @Volatile private var angin = 0f
     /** Permata kerja di layar proses, dan tempatnya di layar (piksel). */
     @Volatile var tungku: Tungku? = null; @Volatile var wadah: Rect = Rect.Zero; @Volatile private var muncul = 0f; @Volatile private var penuh = 0f; @Volatile var maju = 0f
