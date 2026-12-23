@@ -62,7 +62,6 @@ class LukisDunia(private val k: Context) {
     init {
         val (u, e) = Dunia.tabel(); tu = tekstur(Dunia.TX, Dunia.TY, GL_R16F, GL_RED, GL_FLOAT, apung(u)); te = tekstur(Dunia.TX, 1, GL_R16F, GL_RED, GL_FLOAT, apung(e))
         ts = tekstur(1024, 1024, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, null, GL_LINEAR_MIPMAP_LINEAR, GL_REPEAT); val f = bingkai(ts); val serat = program(penuh, baca("serat.frag").trim()); glBindVertexArray(kosong); glViewport(0, 0, 1024, 1024); glUseProgram(serat.id); glDrawArrays(GL_TRIANGLES, 0, 3); glBindTexture(GL_TEXTURE_2D, ts); glGenerateMipmap(GL_TEXTURE_2D)
-        if (glGetString(GL_EXTENSIONS)?.contains("GL_EXT_texture_filter_anisotropic") == true) glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4f)
         glDeleteFramebuffers(1, intArrayOf(f), 0); glDeleteProgram(serat.id)
         // Logo dan permata punya data sendiri: sebagian driver salah menggambar bila dua program berbagi satu data dengan titik awal berbeda.
         val batas = Dunia.awalKristal * 7

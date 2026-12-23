@@ -27,16 +27,17 @@
              <action android:name="android.intent.action.TTS_SERVICE"/>
 --- a/apps/nexus_studio/android/app/src/main/assets/vickith/portal.frag
 +++ b/apps/nexus_studio/android/app/src/main/assets/vickith/portal.frag
-@@ -0,0 +1,59 @@
+@@ -0,0 +1,60 @@
 +#version 300 es
 +precision highp float;
 +// Layar Velkith terpilin utuh ke dalam lubang hitam, lalu kamera ikut masuk ke lubang cacing.
 +// Berakhir di lorong yang sama dengan awal pembuka Vickith. t: 0..1.
 +in vec2 u; out vec4 o; uniform sampler2D layar, serat; uniform vec2 ukuran; uniform float t;
++vec2 aman(vec2 g,float b){return vec2(abs(g.x)<=b?g.x:(g.x>b?b:(g.x<-b?-b:0.)),abs(g.y)<=b?g.y:(g.y>b?b:(g.y<-b?-b:0.)));}
 +// Lubang cacing sungguhan: tabung berjari-jari 1 yang berbelok (sumbu B*z*z), kamera di porosnya.
 +// Mengembalikan jarak ke dinding; h = titik pada penampang tabung.
 +float tabung(vec2 p,vec2 B,float R,float akhir,out vec2 h){float z=.02,lb=length(B),lp=length(p);for(int i=0;i<18;i++){h=p*z-B*z*z;float g=max(R-length(h),0.),k=lp+2.*lb*z;z+=2.*g/(k+sqrt(k*k+4.*lb*g)+1e-3);if(z>akhir)break;}h=p*z-B*z*z;return z;}
-+vec4 kain(vec2 k){float b=fract(k.x+.5);vec2 dx=dFdx(k),dy=dFdy(k),ex=vec2(dFdx(b),dx.y),ey=vec2(dFdy(b),dy.y);bool j=abs(dx.x)+abs(dy.x)>abs(ex.x)+abs(ey.x);if(j){dx=ex;dy=ey;}
++vec4 kain(vec2 k){float b=fract(k.x+.5);vec2 dx=dFdx(k),dy=dFdy(k),ex=vec2(dFdx(b),dx.y),ey=vec2(dFdy(b),dy.y);bool j=abs(dx.x)+abs(dy.x)>abs(ex.x)+abs(ey.x);if(j){dx=ex;dy=ey;}dx=aman(dx,4.);dy=aman(dy,4.);
 + float x=textureGrad(serat,k*vec2(2.,.075),dx*vec2(2.,.075),dy*vec2(2.,.075)).r;vec2 w=vec2((x-.5)*.22,(x-.5)*.10);
 + return vec4(x,textureGrad(serat,k*vec2(3.,.105)+w+.3,dx*vec2(3.,.105),dy*vec2(3.,.105)).g,textureGrad(serat,k*vec2(3.,.105)+w+vec2(.3,.336),dx*vec2(3.,.105),dy*vec2(3.,.105)).g,textureGrad(serat,k*vec2(9.,.030)+w,dx*vec2(9.,.030),dy*vec2(9.,.030)).b);}
 +// jalan: jauh yang sudah ditempuh; depan: cahaya baru sampai di kedalaman ini; zE: jarak mulut.
@@ -67,14 +68,14 @@
 + float habis=pow(sedot,1.7)*1.75;float r0=pow(pow(r,2.2)+habis,1./2.2);
 + float pilin=habis*(1.05/(r+.22)+.35);float ca=cos(pilin),sa=sin(pilin);vec2 q=mat2(ca,-sa,sa,ca)*d*(r0-E*E/r*.35*(1.-sedot));
 + vec2 k=q*sisi/ukuran+.5;vec2 e=min(k,1.-k);float ada=smoothstep(-.002,.004,min(e.x,e.y));
-+ vec2 dx=vec2(dFdx(k.x),-dFdx(k.y)),dy=vec2(dFdy(k.x),-dFdy(k.y)),arah=mat2(ca,-sa,sa,ca)*vec2(-d.y,d.x)*sisi/ukuran*.020*sedot;vec3 l=vec3(0.);
++ vec2 dx=vec2(dFdx(k.x),-dFdx(k.y)),dy=vec2(dFdy(k.x),-dFdy(k.y));dx=aman(dx,.5);dy=aman(dy,.5);vec2 arah=mat2(ca,-sa,sa,ca)*vec2(-d.y,d.x)*sisi/ukuran*.020*sedot;vec3 l=vec3(0.);
 + for(int i=0;i<6;i++){vec2 s=k+arah*(float(i)-2.5)/2.5/(r+.35);l+=textureGrad(layar,vec2(s.x,1.-s.y),dx,dy).rgb;}l=pow(l/6.,vec3(2.1));
 + float curam=habis/(pow(r,2.2)+.25);                                               // lembar layar melengkung ke corong
 + l=l*mix(1.,1.5,clamp(curam*.35,0.,1.))*(1.-.45*clamp(curam*.22*(.6+.4*dot(d,vec2(-.5,-.8))),0.,1.))+vec3(1.,.72,.62)*clamp(curam-.9,0.,3.)*.016*sedot;
 + float pinggir=exp(-abs(min(e.x,e.y))/(.0022+.004*sedot))*sedot*(1.-smoothstep(.7,.95,sedot));
 + float lensa=r-E*E/r;vec3 c=mix(angkasa(d*lensa*(1.+.4*sedot)+.7),l,ada)+vec3(.86,.90,1.)*pinggir*.55;
 + // Gas panas dari bahan yang jatuh.
-+ float kk=a/6.2831853;vec2 dk=vec2(dFdx(kk),dFdy(kk));if(abs(dk.x)+abs(dk.y)>.3)dk=vec2(0.);float w1=t*3.4/pow(max(x,.9),1.5)+.32*log(max(x,.3));float xx=dFdx(x),xy=dFdy(x);
++ float kk=a/6.2831853;vec2 dk=vec2(dFdx(kk),dFdy(kk));if(abs(dk.x)+abs(dk.y)>.3)dk=vec2(0.);float w1=t*3.4/pow(max(x,.9),1.5)+.32*log(max(x,.3));dk=aman(dk,1.);vec2 xg=aman(vec2(dFdx(x),dFdy(x)),50.);float xx=xg.x,xy=xg.y;
 + float n1=textureGrad(serat,vec2(kk*2.+w1*2.,x*.17),vec2(dk.x*2.,xx*.17),vec2(dk.y*2.,xy*.17)).r,n2=textureGrad(serat,vec2(kk*3.+w1*3.,x*.55+.2),vec2(dk.x*3.,xx*.55),vec2(dk.y*3.,xy*.55)).g,n3=textureGrad(serat,vec2(kk*2.+w1*2.,x*2.1),vec2(dk.x*2.,xx*2.1),vec2(dk.y*2.,xy*2.1)).g;
 + float s=smoothstep(.36,.92,n1*.35+n2*.40+n3*.25);float cak=smoothstep(1.08,1.45,x)*smoothstep(3.9,1.5,x)*smoothstep(.10,.36,t),dop=1.+.55*cos(a+gul-.35);
 + vec3 w=mix(vec3(.20,.10,.38),vec3(.80,.34,.46),smoothstep(3.8,2.5,x));w=mix(w,vec3(1.,.66,.46),smoothstep(2.7,1.8,x));w=mix(w,vec3(1.,.90,.80),smoothstep(1.9,1.25,x));
