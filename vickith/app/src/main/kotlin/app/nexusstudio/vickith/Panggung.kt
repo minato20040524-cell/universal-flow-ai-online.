@@ -106,7 +106,9 @@ private val urutPecahan = pecahan.indices.sortedBy { i -> hypot(pecahan[i].sumOf
 private fun DrawScope.terangi(rx: Float, ry: Float, j: Float, f: Float) {
     val c = cos(Math.toRadians(rx.toDouble())).toFloat() * cos(Math.toRadians(ry.toDouble())).toFloat(); val k = 1 - Panggung.p(f, .75f, 1f); if (k <= 0f) return; val r = CornerRadius(j)
     drawRoundRect(Color(0xFF050308).copy(alpha = (.72f * (1 - abs(c)) * k).coerceIn(0f, 1f)), cornerRadius = r); val x = size.width * (.5f + ry / 70f + rx / 90f)
-    drawRoundRect(Brush.linearGradient(0f to Color.Transparent, .45f to Color(0x55FFE9E2), .5f to Color.White.copy(alpha = .75f), .55f to Color(0x55FFC4CC), 1f to Color.Transparent, start = Offset(x - size.width * .35f, 0f), end = Offset(x + size.width * .35f, size.height * .5f)), cornerRadius = r, alpha = k * .8f, blendMode = BlendMode.Plus)
+    // Gradasi di layar bergerak dijaga paling banyak tiga warna: lebih dari itu GPU memakai pencarian tabel, yang rusak di sebagian driver.
+    fun sinar(l: Float, w: Color) = drawRoundRect(Brush.linearGradient(listOf(Color.Transparent, w, Color.Transparent), start = Offset(x - size.width * l, size.height * (.25f - .25f * l / .35f)), end = Offset(x + size.width * l, size.height * (.25f + .25f * l / .35f))), cornerRadius = r, alpha = k * .8f, blendMode = BlendMode.Plus)
+    sinar(.35f, Color(0x55FFD6D6)); sinar(.045f, Color.White.copy(alpha = .60f))
     drawRoundRect(Color.White.copy(alpha = .35f * k), cornerRadius = r, style = Stroke(density))
 }
 
@@ -145,11 +147,11 @@ fun Modifier.panel(g: Panggung, i: Int): Modifier = if (!g.aktif) this else comp
                 val rx = (200f + 200f * acak) * s; val ry = (300f * (acak2 - .5f) * 2 + 90f) * s; val mat = g.proyeksi(kotak, pusat, geser, floatArrayOf(rx, ry, 160f * s * (acak - .5f)), 1f, bagian) ?: continue
 // Sudut pecahan dihitung di sini, lalu digambar sebagai segitiga biasa: ringan dan aman di semua GPU.
                 val sudut3 = FloatArray(6) { a -> if (a % 2 == 0) titik[a / 2].x else titik[a / 2].y }; mat.mapPoints(sudut3); val v = List(3) { Offset(sudut3[it * 2], sudut3[it * 2 + 1]) }
-                if (v.any { !it.x.isFinite() || !it.y.isFinite() || abs(it.x) > 4 * W || abs(it.y) > 4 * H }) continue
+                if (v.any { !it.x.isFinite() || !it.y.isFinite() || abs(it.x) > 4 * W || abs(it.y) > 4 * H } || abs((v[1].x - v[0].x) * (v[2].y - v[0].y) - (v[1].y - v[0].y) * (v[2].x - v[0].x)) < 2f) continue
                 val bentuk = Path().apply { moveTo(v[0].x, v[0].y); lineTo(v[1].x, v[1].y); lineTo(v[2].x, v[2].y); close() }; val k = 1 - Panggung.p(f, .60f, 1f); val sisa = 1 - jadi
                 val sinar = (.5f + .5f * sin(Math.toRadians((rx + ry * 1.3f).toDouble())).toFloat()).pow(3); val a0 = v[n % 3]; val a1 = (v[(n + 1) % 3] + v[(n + 2) % 3]) / 2f
                 drawPath(bentuk, Color(0xFF0F1116), alpha = .62f * sisa)
-                drawPath(bentuk, Brush.linearGradient(0f to Color(0x22B090FF), .35f to Color(0x55FFC4CC), .52f to Color.White.copy(alpha = .30f + .65f * sinar), .70f to Color(0x44E6B8FF), 1f to Color(0x0CFFFFFF), start = a0, end = a1), alpha = (.10f + .90f * k) * sisa, blendMode = BlendMode.Plus)
+                drawPath(bentuk, Brush.linearGradient(0f to Color(0x2CC49CF0), .52f to Color(1f, .95f, .96f, .30f + .65f * sinar), 1f to Color(0x14FFC4CC), start = a0, end = a1), alpha = (.10f + .90f * k) * sisa, blendMode = BlendMode.Plus)
                 drawPath(bentuk, Brush.linearGradient(listOf(Color.White, Color(0x66FFC4CC), Color(0x33FFFFFF)), a0, a1), alpha = (.16f + .8f * k) * sisa, style = Stroke(1.1f * density, join = StrokeJoin.Bevel))
             }
             if (jadi > 0f) {
