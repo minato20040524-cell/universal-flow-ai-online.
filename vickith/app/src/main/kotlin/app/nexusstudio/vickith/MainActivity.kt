@@ -56,6 +56,8 @@ class MainActivity : ComponentActivity() {
 
     @Suppress("DEPRECATION")
     private fun terima(i: Intent?): Boolean {
+        // Saklar di Velkith: tanpa video. Pekerjaan yang sedang terbuka dibiarkan apa adanya.
+        if (i?.action == null && i?.getBooleanExtra("dari_velkith", false) == true) { if (Kerja.layar is Kerja.Layar.Dasbor) Kerja.portal++; return true }
         if (i?.action != Intent.ACTION_SEND) return false
         val u = (if (Build.VERSION.SDK_INT >= 33) i.getParcelableExtra(Intent.EXTRA_STREAM, Uri::class.java) else i.getParcelableExtra(Intent.EXTRA_STREAM)) ?: return false
         // Hanya file yang benar-benar diserahkan aplikasi lain, bukan jalur mentah atau file kami sendiri.
@@ -80,7 +82,7 @@ private fun Aplikasi(pembuka: Boolean, beku: Float?, bening: Boolean, diam: Bool
             Row(Modifier.fillMaxWidth().padding(20.dp, 14.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tanda(46.dp, Modifier.onGloballyPositioned { logo = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f })
                 Spacer(Modifier.width(14.dp)); Nama(15.dp, Modifier.onGloballyPositioned { nama = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f }.semantics { contentDescription = "Vickith" })
-                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) Row(Modifier.kaca(14.dp, geser = .5f, kuat = .8f).padding(11.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) { val v = remember { runCatching { c.packageManager.getPackageInfo(VELKITH, 0) }.isSuccess }; Gambar(if (v) Ikon.CENTANG else Ikon.HP, 14.dp, Mawar); Spacer(Modifier.width(6.dp)); Text(if (v) "Terhubung Velkith" else "Tanpa internet", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) { val v = remember { c.packageManager.getLaunchIntentForPackage(VELKITH) }; Row((if (v != null) Modifier.tekan { runCatching { c.startActivity(v) }.onFailure { Kerja.galat = "Velkith tidak bisa dibuka" } } else Modifier).kaca(18.dp, geser = .5f, kuat = .8f).padding(13.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) { Gambar(if (v != null) Ikon.TUKAR else Ikon.HP, 15.dp, Mawar); Spacer(Modifier.width(7.dp)); Text(if (v != null) "Ke Velkith" else "Tanpa internet", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) } }
                 if (!tirai && (l is Kerja.Layar.Atur || l is Kerja.Layar.Selesai)) TextButton({ Kerja.layar = Kerja.Layar.Dasbor }) { Text("Tutup", color = Redup) }
             }
             AnimatedContent(l, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(260, 60)) + slideInVertically(tween(380, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))) { it / 14 }) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) }, contentKey = { it::class }, label = "layar") { s ->
