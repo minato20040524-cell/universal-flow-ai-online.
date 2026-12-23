@@ -26,6 +26,8 @@ import kotlin.math.*
 class Panggung(aktif: Boolean) {
     var aktif by mutableStateOf(aktif); var t by mutableFloatStateOf(if (aktif) 0f else AKHIR); var jam by mutableFloatStateOf(0f)
     var ukuran by mutableStateOf(Size.Zero); var jumlah = 6
+    /** Benar bila waktu film sedang maju, bukan menunggu video dibaca. */
+    @Volatile var berjalan = false
 
     init { kini = this }
     companion object {
@@ -117,6 +119,7 @@ fun Modifier.panel(g: Panggung, i: Int): Modifier = if (!g.aktif) this else comp
     var kotak by remember { mutableStateOf(Rect.Zero) }; val lapis = androidx.compose.ui.graphics.rememberGraphicsLayer()
     // Isi panel dirata-kan ke lapisannya sendiri, baru lapisannya dimiringkan: teks tetap mulus dan GPU tidak menghitung huruf dalam perspektif.
     lapis.compositingStrategy = androidx.compose.ui.graphics.layer.CompositingStrategy.Offscreen
+    val hitung = remember { IntArray(1) }
     onGloballyPositioned { kotak = Rect(it.positionInRoot(), it.size.toSize()) }.drawWithContent {
         if (g.t >= Panggung.AKHIR || !g.aktif) { drawContent(); return@drawWithContent }
         val W = g.ukuran.width; val H = g.ukuran.height; if (W == 0f || kotak.isEmpty) return@drawWithContent
@@ -130,7 +133,8 @@ fun Modifier.panel(g: Panggung, i: Int): Modifier = if (!g.aktif) this else comp
             val r = floatArrayOf(-78f * s + dorong * 7f, sisi * 150f * s, sisi * 48f * s)
             val mat = g.proyeksi(kotak, Offset(size.width / 2, size.height / 2), geser, r, 1f, Rect(Offset.Zero, size)) ?: return@drawWithContent
             if (g.pipih(mat, size)) return@drawWithContent
-            drawIntoCanvas { c -> c.save(); c.nativeCanvas.concat(mat); lapis.record { this@drawWithContent.drawContent() }; lapis.alpha = Panggung.p(f, 0f, .16f); drawLayer(lapis); if (size.height > 54 * density && i != 0) terangi(r[0], r[1], 22 * density, f)
+            if (hitung[0]++ % 4 == 0 || f >= 1f) lapis.record { this@drawWithContent.drawContent() } // isinya cukup disegarkan 15 kali sedetik selama terbang
+            drawIntoCanvas { c -> c.save(); c.nativeCanvas.concat(mat); lapis.alpha = Panggung.p(f, 0f, .16f); drawLayer(lapis); if (size.height > 54 * density && i != 0) terangi(r[0], r[1], 22 * density, f)
                 val k = Panggung.p(g.t, m + .52f, m + 1.05f) // kilat tepi saat terpasang
                 if (k > 0f && k < 1f && size.height > 54 * density && i != 0) { val j = CornerRadius(22 * density); drawRoundRect(Mw.copy(alpha = (1 - k) * .9f), cornerRadius = j, style = Stroke((1.2f + 2.2f * (1 - k)) * density)); drawRoundRect(Mw.copy(alpha = (1 - k) * .16f), cornerRadius = j, style = Stroke(9 * density)) }
                 c.restore() }
@@ -179,7 +183,7 @@ private val uji = Build.FINGERPRINT == "robolectric"
 @Composable
 fun LatarDunia(g: Panggung) {
     if (uji) return
-    AndroidView({ c -> DuniaView(c) { Langit.saat(it, g) } }, Modifier.fillMaxSize())
+    AndroidView({ c -> DuniaView(c, { s, ns -> Langit.saat(s, g, ns) }, { s, t -> Langit.saat(s, g, 0, t) }) }, Modifier.fillMaxSize())
 }
 
 /** Menjalankan waktu panggung dan menerima ketukan untuk melewati. */
@@ -202,7 +206,7 @@ fun SutradaraPanggung(g: Panggung, logo: Rect?, tulisan: Rect?, beku: Float?, tu
             val d = ((it - lalu) / 1e9f).coerceAtMost(.04f); lalu = it; g.jam += d
             if (loncat && g.t < Panggung.PASANG - .1f && !tunggu()) g.t = Panggung.PASANG - .1f
             // Berhenti sebentar bersama logo sampai videonya selesai dibaca.
-            if (g.t + d < Panggung.TUNGGU || !tunggu()) g.t += d
+            g.berjalan = g.t + d < Panggung.TUNGGU || !tunggu(); if (g.berjalan) g.t += d; Langit.nanos = it
         }
         g.aktif = false
     }

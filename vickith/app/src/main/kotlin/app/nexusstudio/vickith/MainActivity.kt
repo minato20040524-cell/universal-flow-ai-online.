@@ -38,7 +38,7 @@ import java.util.Locale
 import kotlin.math.*
 
 const val VELKITH = "app.nexusstudio.nexus_studio"
-private val Teks = Color(0xFFF4F4F6); private val Redup = Color(0xFFB4B5BA); private val Kartu = Color(0xFF15171B); private val Kartu2 = Color(0xFF1E2126); private val Mawar = Color(0xFFE3BBC4)
+private val Kartu = Color(0xFF15171B); private val Kartu2 = Color(0xFF1E2126)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(b: Bundle?) {
@@ -48,6 +48,8 @@ class MainActivity : ComponentActivity() {
         val uji = BuildConfig.DEBUG.let { if (it && intent.hasExtra("beku")) intent.getFloatExtra("beku", 0f) else null }
         val diam = Settings.Global.getFloat(contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
         val bening = BuildConfig.DEBUG && intent.getBooleanExtra("bening", false); if (bening) window.setBackgroundDrawable(null)
+        // 60 gambar per detik yang rata lebih mulus daripada 120 yang tersendat.
+        window.attributes = window.attributes.apply { preferredRefreshRate = 60f }
         setContent { MaterialTheme(darkColorScheme(primary = Mawar, onPrimary = Color(0xFF2A1A1F), background = Color(0xFF0A0B0E), surface = Kartu, onSurface = Teks, onBackground = Teks), typography = Typography(bodyLarge = TextStyle(fontFamily = Geist, letterSpacing = (-.2).sp), labelLarge = TextStyle(fontFamily = Geist, fontSize = 15.sp, fontWeight = FontWeight.Medium))) { Surface(color = Color.Transparent) { Aplikasi(pembuka = uji != null || (b == null && !diam), beku = uji, bening = bening, diam = diam) } } }
     }
     override fun onNewIntent(i: Intent) { super.onNewIntent(i); setIntent(i); terima(i) }
@@ -62,14 +64,14 @@ class MainActivity : ComponentActivity() {
     }
 }
 
-private fun mb(b: Long) = if (b <= 0) "-" else if (b >= 100_000_000) "${b / 1_000_000} MB" else String.format(Locale("id"), "%.1f MB", b / 1e6)
+private fun mb(b: Long) = ukuran(b)
 
 @Composable
 private fun Aplikasi(pembuka: Boolean, beku: Float?, bening: Boolean, diam: Boolean) {
     val c = LocalContext.current; val awal = remember { Kerja.portal }; val g = remember(Kerja.portal) { Panggung(if (Kerja.portal == awal) pembuka else !diam) }; val tirai = g.aktif
     var logo by remember { mutableStateOf<Rect?>(null) }; var nama by remember { mutableStateOf<Rect?>(null) }; val l = Kerja.layar
     BackHandler(l !is Kerja.Layar.Dasbor && l !is Kerja.Layar.Proses) { Kerja.layar = Kerja.Layar.Dasbor }
-    g.jumlah = if (l is Kerja.Layar.Atur) 9 else 5
+    g.jumlah = if (l is Kerja.Layar.Atur) 9 else 6
     var sentuh by remember { mutableLongStateOf(0L) }
     Box(Modifier.fillMaxSize().onSizeChanged { g.ukuran = it.toSize() }.pointerInput(Unit) { awaitPointerEventScope { while (true) { awaitPointerEvent(androidx.compose.ui.input.pointer.PointerEventPass.Initial); sentuh = System.nanoTime() } } }) {
         if (!bening) Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0f to Color(0xFF14171D), .4f to Color(0xFF0C0E12), 1f to Color(0xFF08090B))))
@@ -78,7 +80,8 @@ private fun Aplikasi(pembuka: Boolean, beku: Float?, bening: Boolean, diam: Bool
             Row(Modifier.fillMaxWidth().padding(20.dp, 14.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tanda(46.dp, Modifier.onGloballyPositioned { logo = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f })
                 Spacer(Modifier.width(14.dp)); Nama(15.dp, Modifier.onGloballyPositioned { nama = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f }.semantics { contentDescription = "Vickith" })
-                Spacer(Modifier.weight(1f)); if (!tirai && (l is Kerja.Layar.Atur || l is Kerja.Layar.Selesai)) TextButton({ Kerja.layar = Kerja.Layar.Dasbor }) { Text("Tutup", color = Redup) }
+                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) Row(Modifier.kaca(14.dp, geser = .5f, kuat = .8f).padding(11.dp, 6.dp), verticalAlignment = Alignment.CenterVertically) { val v = remember { runCatching { c.packageManager.getPackageInfo(VELKITH, 0) }.isSuccess }; Gambar(if (v) Ikon.CENTANG else Ikon.HP, 14.dp, Mawar); Spacer(Modifier.width(6.dp)); Text(if (v) "Terhubung Velkith" else "Tanpa internet", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                if (!tirai && (l is Kerja.Layar.Atur || l is Kerja.Layar.Selesai)) TextButton({ Kerja.layar = Kerja.Layar.Dasbor }) { Text("Tutup", color = Redup) }
             }
             AnimatedContent(l, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(260, 60)) + slideInVertically(tween(380, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))) { it / 14 }) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) }, contentKey = { it::class }, label = "layar") { s ->
                 when (s) {
@@ -116,34 +119,60 @@ private fun Berjalan() = Canvas(Modifier.size(150.dp, 3.dp).clip(CircleShape)) {
 
 @Composable
 private fun Dasbor(g: Panggung) {
-    val c = LocalContext.current; val pilih = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) Kerja.buka(c.applicationContext, u, false) }
-    val velkith = remember { runCatching { c.packageManager.getPackageInfo(VELKITH, 0) }.isSuccess }; val gs = rememberScrollState()
+    val c = LocalContext.current; val pilih = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { u -> if (u != null) Kerja.buka(c.applicationContext, u, false) }; val gs = rememberScrollState()
+    val karya by produceState(emptyList<Karya>()) { value = Riwayat.baca(c.applicationContext) }
+    fun ambil(j: ActivityResultContracts.PickVisualMedia.VisualMediaType, t: Tujuan = Tujuan.PENUH) { Kerja.tujuan = t; pilih.launch(PickVisualMediaRequest(j)) }
     LaunchedEffect(gs) { snapshotFlow { gs.value }.collect { Langit.gulung = it.toFloat() } }; DisposableEffect(Unit) { onDispose { Langit.gulung = 0f } }
     Column(Modifier.fillMaxSize().gulir(g, gs).padding(horizontal = 18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Box(Modifier.panel(g, 0)) { Text("Buat videomu\ntampil mewah", color = Teks, fontSize = 33.sp, lineHeight = 38.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp) }
+        Box(Modifier.panel(g, 0)) { Text("Buat videomu\ntampil mewah", color = Teks, fontSize = 32.sp, lineHeight = 36.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-1).sp) }
         // Jendela ke lubang hitam: kacanya hampir bening, langit di belakangnya hidup.
         Box(Modifier.panel(g, Panggung.UTAMA_KE)) {
-            Box(Modifier.tekan { pilih.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageAndVideo)) }.fillMaxWidth().height(286.dp).kaca(30.dp, .10f, 1.25f)) {
-                Box(Modifier.matchParentSize().background(Brush.verticalGradient(.40f to Color.Transparent, .78f to Color(0xD90A0B0F), 1f to Color(0xF00A0B0F))))
-                Row(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(20.dp), verticalAlignment = Alignment.Bottom) {
-                    Column(Modifier.weight(1f)) { Text("Pilih video atau foto", color = Teks, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp); Spacer(Modifier.height(3.dp)); Text("Warna, getaran, dan ukuran diatur otomatis", color = Redup, fontSize = 14.sp, lineHeight = 19.sp) }
-                    Spacer(Modifier.width(14.dp)); Box(Modifier.size(58.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD5DAE3)))), Alignment.Center) { Canvas(Modifier.size(20.dp)) { val w = size.width; val k = Stroke(2.2.dp.toPx(), cap = StrokeCap.Round); drawLine(Color(0xFF14161B), Offset(w / 2, 0f), Offset(w / 2, w), k.width, StrokeCap.Round); drawLine(Color(0xFF14161B), Offset(0f, w / 2), Offset(w, w / 2), k.width, StrokeCap.Round) } }
+            Box(Modifier.fillMaxWidth().height(292.dp).kaca(30.dp, .10f, 1.25f)) {
+                Box(Modifier.matchParentSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color(0x660A0B0F), Color(0xF20A0B0F)))))
+                Column(Modifier.align(Alignment.BottomStart).fillMaxWidth().padding(16.dp)) {
+                    Text("Mulai dari galeri", Modifier.padding(horizontal = 4.dp), color = Teks, fontSize = 21.sp, fontWeight = FontWeight.SemiBold, letterSpacing = (-.4).sp); Text("Warna, getaran, dan ukuran diatur otomatis", Modifier.padding(4.dp, 2.dp), color = Redup, fontSize = 14.sp, lineHeight = 19.sp); Spacer(Modifier.height(12.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Pintu("Video", Ikon.VIDEO, true, Modifier.weight(1.35f)) { ambil(ActivityResultContracts.PickVisualMedia.VideoOnly) }
+                        Pintu("Foto", Ikon.FOTO, false, Modifier.weight(1f)) { ambil(ActivityResultContracts.PickVisualMedia.ImageOnly) }
+                    }
                 }
             }
         }
+        // Pintasan: tujuan langsung terpilih, tinggal ambil videonya.
+        Row(Modifier.panel(g, 1).height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+            for ((n, x) in listOf(Triple(Tujuan.WHATSAPP, "WhatsApp", "16 MB"), Triple(Tujuan.FACEBOOK, "Reels", "1080p"), Triple(Tujuan.YOUTUBE, "YouTube", "Tajam"), Triple(Tujuan.PENUH, "Penuh", "Asli")).withIndex()) Column(Modifier.weight(1f).tekan { ambil(ActivityResultContracts.PickVisualMedia.VideoOnly, x.first) }.kaca(20.dp, geser = n * .21f).padding(4.dp, 12.dp), horizontalAlignment = Alignment.CenterHorizontally) {
+                Box(Modifier.size(38.dp).clip(CircleShape).background(Brush.verticalGradient(listOf(Color(0x40FFC4CC), Color(0x1AA77CCB)))), Alignment.Center) { Gambar(x.first.ikon(), 20.dp, Color(0xFFFFE3E7)) }
+                Spacer(Modifier.height(8.dp)); Text(x.second, color = Teks, fontSize = 13.sp, fontWeight = FontWeight.Medium, maxLines = 1); Text(x.third, color = Redup, fontSize = 12.sp, maxLines = 1)
+            }
+        }
         Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-            for ((i, a, b) in listOf(Triple(0, "Warna Cerdas", "Membaca kabut, senja, dan kulit"), Triple(1, "Redam Getaran", "Goyangan tangan jadi mulus"))) Box(Modifier.weight(1f).fillMaxHeight().panel(g, 1 + i)) {
+            for ((i, a, b) in listOf(Triple(0, "Warna Cerdas", "Membaca kabut, senja, dan kulit"), Triple(1, "Redam Getaran", "Goyangan tangan jadi mulus"))) Box(Modifier.weight(1f).fillMaxHeight().panel(g, 2 + i)) {
                 Column(Modifier.fillMaxSize().kaca(22.dp, geser = .2f + i * .33f).padding(12.dp)) { Peraga(i, Modifier.fillMaxWidth().height(92.dp)); Spacer(Modifier.height(12.dp)); Text(a, Modifier.padding(horizontal = 3.dp), color = Teks, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text(b, Modifier.padding(3.dp, 2.dp), color = Redup, fontSize = 13.sp, lineHeight = 17.sp) }
             }
         }
-        Box(Modifier.panel(g, 3)) {
+        Box(Modifier.panel(g, 4)) {
             Row(Modifier.fillMaxWidth().kaca(22.dp, geser = .8f).padding(16.dp, 14.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) { Text("Perkecil Tanpa Pecah", color = Teks, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Pas untuk WhatsApp, Facebook, TikTok, dan YouTube", Modifier.padding(top = 2.dp), color = Redup, fontSize = 13.sp, lineHeight = 17.sp) }
+                Column(Modifier.weight(1f)) { Text("Perkecil Tanpa Pecah", color = Teks, fontSize = 16.sp, fontWeight = FontWeight.SemiBold); Text("Ukuran file turun, gambar tetap tajam", Modifier.padding(top = 2.dp), color = Redup, fontSize = 13.sp, lineHeight = 17.sp) }
                 Spacer(Modifier.width(14.dp)); Peraga(2, Modifier.size(118.dp, 66.dp))
             }
         }
-        Box(Modifier.panel(g, 4)) { Text(if (velkith) "Terhubung dengan Velkith. Semua diproses di HP ini." else "Semua diproses di HP ini, tanpa internet.", Modifier.fillMaxWidth().padding(4.dp, 4.dp, 4.dp, 24.dp), color = Redup, fontSize = 13.sp) }
+        if (karya.isNotEmpty()) Column(Modifier.panel(g, 5)) {
+            Text("Hasil terakhir", color = Teks, fontSize = 17.sp, fontWeight = FontWeight.SemiBold); Spacer(Modifier.height(10.dp))
+            Row(Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                for (k in karya) Box(Modifier.tekan { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW).setDataAndType(k.uri, if (k.video) "video/mp4" else "image/jpeg").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)) }.onFailure { Kerja.galat = "Tidak ada aplikasi untuk membukanya" } }.size(112.dp, 140.dp).clip(RoundedCornerShape(18.dp)).drawWithContent { drawContent(); drawRect(Brush.verticalGradient(listOf(Color.Transparent, Color(0xCC08090B)), size.height * .55f)); drawRoundRect(Color(0x40FFFFFF), style = Stroke(density), cornerRadius = CornerRadius(18.dp.toPx())) }) {
+                    Image(k.gambar, "Hasil", Modifier.fillMaxSize(), contentScale = ContentScale.Crop)
+                    Row(Modifier.align(Alignment.BottomStart).padding(10.dp, 8.dp), verticalAlignment = Alignment.CenterVertically) { Gambar(if (k.video) Ikon.PUTAR else Ikon.FOTO, 14.dp); Spacer(Modifier.width(5.dp)); Text(k.ket, color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) }
+                }
+            }
+        }
+        Spacer(Modifier.height(18.dp))
     }
+}
+
+/** Tombol masuk dengan ikon. */
+@Composable
+private fun Pintu(t: String, i: Ikon, terang: Boolean, m: Modifier, ya: () -> Unit) = Row(m.tekan(ya).height(54.dp).then(if (terang) Modifier.clip(CircleShape).background(Brush.verticalGradient(listOf(Color.White, Color(0xFFD3D8E1)))) else Modifier.kaca(27.dp, .55f, 1.3f, geser = .6f)), Arrangement.Center, Alignment.CenterVertically) {
+    val k = if (terang) Color(0xFF14161B) else Teks; Gambar(i, 21.dp, k); Spacer(Modifier.width(9.dp)); Text(t, color = k, fontSize = 16.sp, fontWeight = FontWeight.SemiBold)
 }
 
 @Composable
@@ -167,17 +196,23 @@ private fun Atur(s: Sumber, g: Panggung) {
     val c = LocalContext.current; val izin = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { Kerja.mulai(c.applicationContext, s) }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp)) {
         Column(Modifier.weight(1f).gulir(g), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-            Box(Modifier.fillMaxWidth().heightIn(max = 380.dp).panel(g, Panggung.UTAMA_KE), Alignment.Center) { Banding(s, if (Kerja.warna) Kerja.kuat else 0f, Modifier) }
-            Row(Modifier.fillMaxWidth().panel(g, 8)) { Text("Sebelum", color = Redup, fontSize = 14.sp); Spacer(Modifier.weight(1f)); Text("Geser untuk membandingkan", color = Redup, fontSize = 14.sp); Spacer(Modifier.weight(1f)); Text("Sesudah", color = Redup, fontSize = 14.sp) }
-            Kotak(Modifier.panel(g, 0)) {
-                Saklar("Warna Cerdas", "Terbaca: " + s.resep!!.situasi.label(), Kerja.warna) { Kerja.warna = it }
-                if (Kerja.warna) Row(verticalAlignment = Alignment.CenterVertically) { Geseran(Kerja.kuat, Modifier.weight(1f)) { Kerja.kuat = it }; Text("${(Kerja.kuat * 100).roundToInt()}%", Modifier.width(56.dp).padding(start = 12.dp), color = Teks, fontSize = 15.sp) }
+            Box(Modifier.fillMaxWidth().heightIn(max = 380.dp).panel(g, Panggung.UTAMA_KE), Alignment.Center) { Box { Banding(s, if (Kerja.warna) Kerja.kuat else 0f, Modifier); for ((t, a) in listOf("Sebelum" to Alignment.TopStart, "Sesudah" to Alignment.TopEnd)) Text(t, Modifier.align(a).padding(10.dp).clip(CircleShape).background(Color(0x990B0C10)).padding(10.dp, 4.dp), color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) } }
+            Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min).panel(g, 8), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Keping("Resolusi", "${s.w} x ${s.h}", .1f, 1.5f); if (s.video) { Keping("Gerak", "${s.fps.roundToInt()} fps", .4f); Keping("Durasi", lama(s.durasiUs), .6f, .9f) }; Keping("Ukuran", mb(s.bait), .8f, 1.1f)
             }
-            if (s.video) Kotak(Modifier.panel(g, 1)) { Saklar("Redam Getaran", "Mati sendiri jika video sudah stabil", Kerja.stabil) { Kerja.stabil = it } }
             Text("Dipakai untuk", Modifier.panel(g, 2), color = Teks, fontSize = 17.sp, fontWeight = FontWeight.Medium)
             Tujuan.entries.filter { s.video || it != Tujuan.YOUTUBE }.chunked(2).forEachIndexed { b, r -> Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(12.dp)) { r.forEachIndexed { j, t -> val ya = Kerja.tujuan == t
-                Column(Modifier.weight(1f).fillMaxHeight().panel(g, 3 + b * 2 + j).kaca(20.dp, kuat = if (ya) 1.6f else .8f, baja = ya, geser = (b * 2 + j) * .27f).selectable(ya) { Kerja.tujuan = t }.padding(16.dp)) { Text(t.nama, color = Teks, fontSize = 16.sp, fontWeight = FontWeight.Medium); Text(if (s.video) t.ket else when (t) { Tujuan.PENUH -> "Detail terjaga"; Tujuan.WHATSAPP -> "1600 piksel"; else -> "2048 piksel" }, color = if (ya) Color(0xFFE2E3E8) else Redup, fontSize = 13.sp, lineHeight = 18.sp) } }; if (r.size == 1) Spacer(Modifier.weight(1f)) } }
-            Text("Asli: ${s.w} x ${s.h}" + (if (s.video) ", ${s.fps.roundToInt()} fps" else "") + ", ${mb(s.bait)}", Modifier.panel(g, 7), color = Redup, fontSize = 14.sp); Spacer(Modifier.height(4.dp))
+                Column(Modifier.weight(1f).fillMaxHeight().panel(g, 3 + b * 2 + j).kaca(20.dp, kuat = if (ya) 1.6f else .8f, baja = ya, geser = (b * 2 + j) * .27f).selectable(ya) { Kerja.tujuan = t }.padding(14.dp)) { Row(verticalAlignment = Alignment.CenterVertically) { Gambar(t.ikon(), 20.dp, if (ya) Color.White else Mawar); Spacer(Modifier.weight(1f)); if (s.video) Text("\u00b1 " + ukuran(t.kira(s)), color = Teks, fontSize = 13.sp, fontWeight = FontWeight.SemiBold) }; Spacer(Modifier.height(10.dp)); Text(t.nama, color = Teks, fontSize = 16.sp, fontWeight = FontWeight.Medium, maxLines = 1); Text(if (s.video) t.ket else when (t) { Tujuan.PENUH -> "Detail terjaga"; Tujuan.WHATSAPP -> "1600 piksel"; else -> "2048 piksel" }, color = if (ya) Color(0xFFE2E3E8) else Redup, fontSize = 13.sp, lineHeight = 18.sp) } }; if (r.size == 1) Spacer(Modifier.weight(1f)) } }
+            val baca = remember(s) { Baca(s.contoh!!, s.hasilContoh!!) }; val kuat by animateFloatAsState(if (Kerja.warna) Kerja.kuat else 0f, tween(260), label = "kuat"); val m = s.resep!!.situasi
+            Kotak(Modifier.panel(g, 0)) {
+                Saklar("Warna Cerdas", "Terbaca: " + m.label(), Kerja.warna) { Kerja.warna = it }; Spacer(Modifier.height(12.dp))
+                Sebaran(baca, kuat, Modifier.fillMaxWidth().height(74.dp)); Spacer(Modifier.height(12.dp)); Palet(baca, kuat, Modifier.fillMaxWidth().height(34.dp))
+                AnimatedVisibility(Kerja.warna) { Row(verticalAlignment = Alignment.CenterVertically) { Geseran(Kerja.kuat, Modifier.weight(1f)) { Kerja.kuat = it }; Text("${(Kerja.kuat * 100).roundToInt()}%", Modifier.width(56.dp).padding(start = 12.dp), color = Teks, fontSize = 15.sp) } }
+                if (!Kerja.warna) Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) { Meteran("Kabut", m.kabut.toFloat()); Meteran("Pucat", m.pucat.toFloat()); Meteran("Gelap", m.gelap.toFloat()); Meteran("Bintik", (m.noise / 6).toFloat()) }; Spacer(Modifier.height(4.dp))
+            }
+            if (s.video) Kotak(Modifier.panel(g, 1)) { Saklar("Redam Getaran", "Mati sendiri jika video sudah stabil", Kerja.stabil) { Kerja.stabil = it }; Spacer(Modifier.height(8.dp)); Tenang(Kerja.stabil) }
+            Spacer(Modifier.height(4.dp))
         }
         Tombol(if (s.video) "Proses video" else "Proses foto", Modifier.padding(vertical = 14.dp).panel(g, 7)) {
             val minta = buildList { if (Build.VERSION.SDK_INT >= 33 && s.video) add(Manifest.permission.POST_NOTIFICATIONS); if (Build.VERSION.SDK_INT <= 28) add(Manifest.permission.WRITE_EXTERNAL_STORAGE) }.filter { c.checkSelfPermission(it) != android.content.pm.PackageManager.PERMISSION_GRANTED }
@@ -186,6 +221,12 @@ private fun Atur(s: Sumber, g: Panggung) {
     }
 }
 
+/** Jejak gerakan kamera: bergelombang bila peredam mati, rata bila menyala. */
+@Composable
+private fun Tenang(ya: Boolean) { val g by animateFloatAsState(if (ya) .10f else 1f, tween(700), label = "tenang"); Canvas(Modifier.fillMaxWidth().height(34.dp).semantics { contentDescription = "Jejak getaran" }) {
+    val t = Cahaya.fase / .055f; fun jalur(k: Float) = Path().apply { for (i in 0..48) { val q = i / 48f; val x = t * .9f - (1 - q) * 3.2f; val y = size.height / 2 + (sin(x * 7f) + .6f * sin(x * 12.3f + 1f)) * size.height * .27f * k; if (i == 0) moveTo(0f, y) else lineTo(q * size.width, y) } }
+    drawPath(jalur(1f), Color(0x3DFFFFFF), style = Stroke(1.2f * density)); drawPath(jalur(g), Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFFC4CC), Color.White)), style = Stroke(2f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)) } }
+
 @Composable private fun Kotak(m: Modifier = Modifier, isi: @Composable ColumnScope.() -> Unit) = Column(m.fillMaxWidth().kaca(22.dp, geser = .4f).padding(16.dp, 12.dp), content = isi)
 @Composable private fun Saklar(a: String, b: String, v: Boolean, u: (Boolean) -> Unit) = Row(Modifier.fillMaxWidth().toggleable(v, role = Role.Switch, onValueChange = u), verticalAlignment = Alignment.CenterVertically) { Column(Modifier.weight(1f)) { Text(a, color = Teks, fontSize = 17.sp, fontWeight = FontWeight.Medium); Text(b, color = Redup, fontSize = 14.sp, lineHeight = 19.sp) }; Spacer(Modifier.width(12.dp)); Switch(v, null, colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF14161B), checkedTrackColor = Mawar, uncheckedTrackColor = Kartu2, uncheckedBorderColor = Color(0xFF4A4E57))) }
 
@@ -193,9 +234,18 @@ private fun Atur(s: Sumber, g: Panggung) {
 private fun Proses(s: Sumber) = Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally) {
     val m by animateFloatAsState(Kerja.maju, tween(500), label = "maju")
     Perakitan(s, { m }, Modifier.weight(1f).fillMaxWidth())
-    Row(verticalAlignment = Alignment.Bottom) { Text("${(m * 100).toInt()}", color = Teks, style = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Light, fontSize = 76.sp, lineHeight = 78.sp, letterSpacing = (-4).sp, fontFeatureSettings = "tnum")); Text("%", Modifier.padding(start = 6.dp, bottom = 12.dp), color = Mawar, fontSize = 24.sp) }
+    Row(verticalAlignment = Alignment.Bottom) { Text("${(m * 100).toInt()}", color = Teks, style = TextStyle(fontFamily = Geist, fontWeight = FontWeight.Light, fontSize = 64.sp, lineHeight = 66.sp, letterSpacing = (-4).sp, fontFeatureSettings = "tnum")); Text("%", Modifier.padding(start = 6.dp, bottom = 9.dp), color = Mawar, fontSize = 22.sp) }
     AnimatedContent(Kerja.tahap, transitionSpec = { (fadeIn(tween(300)) + slideInVertically { it / 2 }) togetherWith (fadeOut(tween(200)) + slideOutVertically { -it / 2 }) }, label = "tahap") { Text(it, color = Teks, fontSize = 18.sp, fontWeight = FontWeight.Medium) }
-    Text(if (s.video) "Boleh pindah aplikasi, proses tetap berjalan" else "Sebentar lagi selesai", Modifier.padding(top = 4.dp), color = Redup, fontSize = 14.sp); Spacer(Modifier.height(20.dp))
+    Text(if (s.video) "Boleh pindah aplikasi, proses tetap berjalan" else "Sebentar lagi selesai", Modifier.padding(top = 4.dp), color = Redup, fontSize = 14.sp); Spacer(Modifier.height(16.dp))
+    if (s.video) {
+        val t = Kerja.tahap; val getar = Kerja.stabil; val ke = when { t.startsWith("Menyiapkan") -> 0; t.startsWith("Mengukur") -> 1; t.startsWith("Mempercantik") -> if (getar) 2 else 1; else -> if (getar) 3 else 2 }
+        var jalan by remember { mutableLongStateOf(0L) }; LaunchedEffect(Unit) { while (true) { jalan = (System.nanoTime() - Kerja.mulaiPada) / 1000; kotlinx.coroutines.delay(500) } }
+        Column(Modifier.fillMaxWidth().padding(horizontal = 18.dp).kaca(22.dp, geser = .3f).padding(12.dp, 14.dp)) {
+            Tahapan(if (getar) listOf("Siapkan", "Getaran", "Warna", "Simpan") else listOf("Siapkan", "Warna", "Simpan"), ke, { m }, Modifier.fillMaxWidth())
+            Spacer(Modifier.height(14.dp)); Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(8.dp)) { Keping("Berjalan", lama(jalan), .2f); Keping("Sisa", if (Kerja.maju > .06f && jalan > 3_000_000) "\u00b1 " + lama((jalan * (1 - Kerja.maju) / Kerja.maju).toLong()) else "Menghitung", .5f, 1.25f); Keping("Tujuan", Kerja.tujuan.nama, .8f, 1.5f) }
+        }
+        Spacer(Modifier.height(14.dp))
+    }
     if (s.video) Tombol("Batalkan", Modifier.width(180.dp), false) { Kerja.batal() }; Spacer(Modifier.height(18.dp))
 }
 
@@ -210,7 +260,8 @@ private fun Selesai(l: Kerja.Layar.Selesai) {
         Spacer(Modifier.height(16.dp)); Text(if (l.uri != null) "Tersimpan di galeri" else "Selesai, tetapi gagal masuk galeri", color = Teks, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp)); Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             listOf("Resolusi" to "${h.w} x ${h.h}", "Sebelum" to mb(l.s.bait), "Sesudah" to mb(h.bait)).forEachIndexed { i, (a, b) -> Column(Modifier.weight(if (i == 0) 1.35f else 1f).fillMaxHeight().kaca(18.dp, geser = i * .3f).padding(14.dp, 11.dp)) { Text(a, color = Redup, fontSize = 12.sp); Text(b, color = Teks, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1) } } }
-         if (h.catatan.isNotEmpty()) Text(h.catatan, Modifier.padding(top = 6.dp), color = Mawar, fontSize = 14.sp); Spacer(Modifier.height(16.dp))
+        Spacer(Modifier.height(10.dp)); Row(Modifier.fillMaxWidth().height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) { Keping("Warna Cerdas", if (Kerja.warna) "${(Kerja.kuat * 100).roundToInt()}%" else "Mati", .2f); Keping("Dibuat untuk", Kerja.tujuan.nama, .5f, 1.4f); if (h.video) Keping("Durasi", lama(l.s.durasiUs), .8f, .8f) }
+        if (h.catatan.isNotEmpty()) Text(h.catatan, Modifier.padding(top = 6.dp), color = Mawar, fontSize = 14.sp); Spacer(Modifier.height(16.dp))
         if (velkith) { Tombol("Kirim ke Velkith") { kirim(VELKITH) }; Spacer(Modifier.height(10.dp)) }
         Tombol("Bagikan", utama = !velkith) { kirim(null) }; Spacer(Modifier.height(14.dp))
     }

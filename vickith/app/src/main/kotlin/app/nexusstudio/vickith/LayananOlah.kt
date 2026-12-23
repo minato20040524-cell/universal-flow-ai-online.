@@ -15,7 +15,7 @@ object Kerja {
     sealed interface Layar { data object Dasbor : Layar; data object Memuat : Layar; class Atur(val s: Sumber) : Layar; class Proses(val s: Sumber) : Layar; class Selesai(val s: Sumber, val h: Hasil, val uri: Uri?) : Layar }
     var layar by mutableStateOf<Layar>(Layar.Dasbor); var tahap by mutableStateOf(""); var maju by mutableFloatStateOf(0f); var galat by mutableStateOf<String?>(null)
     /** Bertambah setiap kali Velkith mengirim lewat portal; memutar animasi keluarnya. */
-    var portal by mutableIntStateOf(0)
+    var portal by mutableIntStateOf(0); var mulaiPada = 0L
     var warna by mutableStateOf(true); var kuat by mutableFloatStateOf(1f); var stabil by mutableStateOf(true); var tujuan by mutableStateOf(Tujuan.PENUH)
     private val lingkup = CoroutineScope(SupervisorJob() + Dispatchers.Main); private var tugas: Job? = null
 
@@ -31,7 +31,7 @@ object Kerja {
     }
 
     fun mulai(c: Context, s: Sumber) {
-        val p = Pilihan(warna, kuat, stabil && s.video, tujuan); maju = 0f; tahap = "Menyiapkan"; galat = null; layar = Layar.Proses(s)
+        val p = Pilihan(warna, kuat, stabil && s.video, tujuan); maju = 0f; mulaiPada = System.nanoTime(); tahap = "Menyiapkan"; galat = null; layar = Layar.Proses(s)
         val i = Intent(c, LayananOlah::class.java); runCatching { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i) }
         tugas = lingkup.launch {
             try {
