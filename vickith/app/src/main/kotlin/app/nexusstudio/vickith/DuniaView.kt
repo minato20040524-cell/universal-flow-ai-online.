@@ -52,7 +52,7 @@ class LukisDunia(private val k: Context) {
     }
     private val langit = baca("langit.glsl") + "\n"; private val benda = baca("benda.vert").trim()
     private val ruang = program(penuh, langit + baca("ruang.frag")); private val logam = program(benda, langit + baca("logam.frag")); private val kristal = program(benda, langit + baca("kristal.frag")); private val debu = program(baca("debu.vert").trim(), baca("debu.frag").trim()); private val mekar = program(penuh, baca("mekar.frag").trim()); private val akhir = program(penuh, baca("akhir.frag").trim())
-    private val kosong = satu { glGenVertexArrays(1, it, 0) }; private val vao = satu { glGenVertexArrays(1, it, 0) }
+    private val kosong = satu { glGenVertexArrays(1, it, 0) }; private val vao = satu { glGenVertexArrays(1, it, 0) }; private val vaoPermata = satu { glGenVertexArrays(1, it, 0) }
     private fun satu(f: (IntArray) -> Unit) = IntArray(1).also(f)[0]
     private fun apung(a: FloatArray) = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(a).also { it.position(0) }
     private fun tekstur(w: Int, h: Int, dalam: Int, f: Int, t: Int, d: Buffer?, kecil: Int = GL_LINEAR, tepi: Int = GL_CLAMP_TO_EDGE): Int { val x = satu { glGenTextures(1, it, 0) }; glBindTexture(GL_TEXTURE_2D, x); glTexImage2D(GL_TEXTURE_2D, 0, dalam, w, h, 0, f, t, d); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, kecil); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, tepi); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, tepi); return x }
@@ -64,8 +64,12 @@ class LukisDunia(private val k: Context) {
         ts = tekstur(1024, 1024, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, null, GL_LINEAR_MIPMAP_LINEAR, GL_REPEAT); val f = bingkai(ts); val serat = program(penuh, baca("serat.frag").trim()); glBindVertexArray(kosong); glViewport(0, 0, 1024, 1024); glUseProgram(serat.id); glDrawArrays(GL_TRIANGLES, 0, 3); glBindTexture(GL_TEXTURE_2D, ts); glGenerateMipmap(GL_TEXTURE_2D)
         if (glGetString(GL_EXTENSIONS)?.contains("GL_EXT_texture_filter_anisotropic") == true) glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4f)
         glDeleteFramebuffers(1, intArrayOf(f), 0); glDeleteProgram(serat.id)
-        glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, satu { glGenBuffers(1, it, 0) }); glBufferData(GL_ARRAY_BUFFER, Dunia.bentuk.size * 4, apung(Dunia.bentuk), GL_STATIC_DRAW)
-        for ((i, n, o) in listOf(Triple(0, 3, 0), Triple(1, 3, 12), Triple(2, 1, 24))) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, n, GL_FLOAT, false, 28, o) }
+        // Logo dan permata punya data sendiri: sebagian driver salah menggambar bila dua program berbagi satu data dengan titik awal berbeda.
+        val batas = Dunia.awalKristal * 7
+        for ((va, d) in listOf(vao to Dunia.bentuk.copyOfRange(0, batas), vaoPermata to Dunia.bentuk.copyOfRange(batas, Dunia.bentuk.size))) {
+            glBindVertexArray(va); glBindBuffer(GL_ARRAY_BUFFER, satu { glGenBuffers(1, it, 0) }); glBufferData(GL_ARRAY_BUFFER, d.size * 4, apung(d), GL_STATIC_DRAW)
+            for ((i, n, o) in listOf(Triple(0, 3, 0), Triple(1, 3, 12), Triple(2, 1, 24))) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, n, GL_FLOAT, false, 28, o) }
+        }
     }
 
     // Kanvas dalam, dibuat ulang bila ukurannya berubah.
@@ -91,7 +95,7 @@ class LukisDunia(private val k: Context) {
         siapkan(dw, dh, sampel); ikat(0, tu); ikat(1, te); ikat(2, ts); glBindFramebuffer(GL_FRAMEBUFFER, fMs); glViewport(0, 0, w, h); glDepthMask(true); glClear(GL_DEPTH_BUFFER_BIT or GL_COLOR_BUFFER_BIT); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindVertexArray(kosong); pakai(ruang, s); glDrawArrays(GL_TRIANGLES, 0, 3)
         if (s.tampak > 0) {
             glBindVertexArray(vao); glEnable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); pakai(logam, s); glDrawArrays(GL_TRIANGLES, 0, Dunia.awalKristal)
-            glDepthMask(false); pakai(kristal, s); glEnable(GL_CULL_FACE); for (i in 0..1) { glCullFace(if (i == 1) GL_BACK else GL_FRONT); glUniform1f(kristal["depan"], i.toFloat()); glDrawArrays(GL_TRIANGLES, Dunia.awalKristal, nTitik - Dunia.awalKristal) }; glDisable(GL_CULL_FACE)
+            glDepthMask(false); glBindVertexArray(vaoPermata); pakai(kristal, s); glEnable(GL_CULL_FACE); for (i in 0..1) { glCullFace(if (i == 1) GL_BACK else GL_FRONT); glUniform1f(kristal["depan"], i.toFloat()); glDrawArrays(GL_TRIANGLES, 0, nTitik - Dunia.awalKristal) }; glDisable(GL_CULL_FACE)
         }
         if (s.debu > 0) { glEnable(GL_DEPTH_TEST); glDepthMask(false); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glBindVertexArray(kosong); pakai(debu, s); glDrawArrays(GL_POINTS, 0, 620) }
         glDepthMask(true); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindFramebuffer(GL_READ_FRAMEBUFFER, fMs); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f0); glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST)

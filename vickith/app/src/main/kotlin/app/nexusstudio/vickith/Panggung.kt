@@ -124,8 +124,7 @@ fun Modifier.panel(g: Panggung, i: Int): Modifier = if (!g.aktif) this else comp
                 c.restore() }
         } else {
             val tt = g.t - Panggung.UTAMA; if (tt <= 0f) return@drawWithContent
-            val jadi = Panggung.p(g.t, Panggung.PASANG - .06f, Panggung.PASANG + .10f); lapis.record { this@drawWithContent.drawContent() }; lapis.alpha = 1f
-            
+            val jadi = Panggung.p(g.t, Panggung.PASANG - .30f, Panggung.PASANG + .08f)
             // Pecahan kaca berpilin keluar dari lubang hitam, memantulkan cahayanya, dan mengunci dari pinggir ke tengah.
             if (jadi < 1f) for (n in urutPecahan) {
                 val q = pecahan[n]; val cx = (q[0].x + q[1].x + q[2].x) / 3; val cy = (q[0].y + q[1].y + q[2].y) / 3; val dx = cx - .5f; val dy = cy - .5f; val r0 = java.util.Random(n * 31L + 5); val acak = r0.nextFloat(); val acak2 = r0.nextFloat()
@@ -134,16 +133,19 @@ fun Modifier.panel(g: Panggung, i: Int): Modifier = if (!g.aktif) this else comp
                 val titik = q.map { Offset(it.x * size.width, it.y * size.height) }; val bagian = Rect(titik.minOf { it.x }, titik.minOf { it.y }, titik.maxOf { it.x }, titik.maxOf { it.y }); val pusat = Offset(cx * size.width, cy * size.height)
                 val geser = floatArrayOf((W / 2 - kotak.left - pusat.x) * s + cos(sudut) * jr, (H * .30f - kotak.top - pusat.y) * s + sin(sudut) * jr, H * (2.6f * s * abs(s) - .55f * sin(PI.toFloat() * f) * (1 - f)))
                 val rx = (200f + 200f * acak) * s; val ry = (300f * (acak2 - .5f) * 2 + 90f) * s; val mat = g.proyeksi(kotak, pusat, geser, floatArrayOf(rx, ry, 160f * s * (acak - .5f)), 1f, bagian) ?: continue
-                val bentuk = Path().apply { moveTo(titik[0].x, titik[0].y); lineTo(titik[1].x, titik[1].y); lineTo(titik[2].x, titik[2].y); close() }
-                drawIntoCanvas { c -> c.save(); c.nativeCanvas.concat(mat); val k = 1 - Panggung.p(f, .60f, 1f)
-                    clipPath(bentuk) { drawLayer(lapis); if (k > 0) { val x = pusat.x + bagian.width * (sin(Math.toRadians((rx + ry * 1.3f).toDouble())).toFloat() * 1.4f); val l = bagian.width * .55f
-                        drawRect(Brush.linearGradient(0f to Color(0x10FFC4CC), .42f to Color(0x30FFD9CC), .5f to Color.White.copy(alpha = .95f), .58f to Color(0x38E6B8FF), 1f to Color(0x10B090FF), start = Offset(x - l, bagian.top), end = Offset(x + l, bagian.bottom)), bagian.topLeft, bagian.size, alpha = k, blendMode = BlendMode.Plus) } }
-                    drawPath(bentuk, Brush.linearGradient(listOf(Color.White, Color(0x66FFC4CC), Color(0x33FFFFFF)), bagian.topLeft, bagian.bottomRight), alpha = (.12f + .8f * k) * (1 - jadi), style = Stroke(1.1f * density, join = StrokeJoin.Bevel)); c.restore() }
+// Sudut pecahan dihitung di sini, lalu digambar sebagai segitiga biasa: ringan dan aman di semua GPU.
+                val sudut3 = FloatArray(6) { a -> if (a % 2 == 0) titik[a / 2].x else titik[a / 2].y }; mat.mapPoints(sudut3); val v = List(3) { Offset(sudut3[it * 2], sudut3[it * 2 + 1]) }
+                if (v.any { !it.x.isFinite() || !it.y.isFinite() || abs(it.x) > 4 * W || abs(it.y) > 4 * H }) continue
+                val bentuk = Path().apply { moveTo(v[0].x, v[0].y); lineTo(v[1].x, v[1].y); lineTo(v[2].x, v[2].y); close() }; val k = 1 - Panggung.p(f, .60f, 1f); val sisa = 1 - jadi
+                val sinar = (.5f + .5f * sin(Math.toRadians((rx + ry * 1.3f).toDouble())).toFloat()).pow(3); val a0 = v[n % 3]; val a1 = (v[(n + 1) % 3] + v[(n + 2) % 3]) / 2f
+                drawPath(bentuk, Color(0xFF0F1116), alpha = .62f * sisa)
+                drawPath(bentuk, Brush.linearGradient(0f to Color(0x22B090FF), .35f to Color(0x55FFC4CC), .52f to Color.White.copy(alpha = .30f + .65f * sinar), .70f to Color(0x44E6B8FF), 1f to Color(0x0CFFFFFF), start = a0, end = a1), alpha = (.10f + .90f * k) * sisa, blendMode = BlendMode.Plus)
+                drawPath(bentuk, Brush.linearGradient(listOf(Color.White, Color(0x66FFC4CC), Color(0x33FFFFFF)), a0, a1), alpha = (.16f + .8f * k) * sisa, style = Stroke(1.1f * density, join = StrokeJoin.Bevel))
             }
             if (jadi > 0f) {
                 val q = g.t - Panggung.PASANG; val hentak = sin((q * 9f).coerceIn(0f, PI.toFloat())) * exp(-q.coerceAtLeast(0f) * 4f)
                 val mat = g.proyeksi(kotak, Offset(size.width / 2, size.height / 2), floatArrayOf(0f, 0f, -H * .07f * hentak), floatArrayOf(0f, 0f, 0f), 1f, Rect(Offset.Zero, size)) ?: return@drawWithContent
-                drawIntoCanvas { c -> c.save(); c.nativeCanvas.concat(mat); lapis.alpha = jadi; drawLayer(lapis)
+                drawIntoCanvas { c -> c.save(); c.nativeCanvas.concat(mat); lapis.record { this@drawWithContent.drawContent() }; lapis.alpha = jadi; drawLayer(lapis)
                     val j = CornerRadius(30 * density); val y = Panggung.p(q, 0f, .75f); val bentuk = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), j)) }
                     if (y < 1f) {
                         // Cahaya menyapu miring, tepi menyala, gelombang meluas.
@@ -172,10 +174,14 @@ fun LatarDunia(g: Panggung) {
 @Composable
 fun SutradaraPanggung(g: Panggung, logo: Rect?, tulisan: Rect?, beku: Float?, tunggu: () -> Boolean) {
     var loncat by remember { mutableStateOf(false) }; val siap = logo != null && tulisan != null && g.ukuran.width > 0
-    LaunchedEffect(g, siap) {
+    // Header bisa bergeser sesudah tata letak pertama (bilah status, ukuran jendela), jadi tujuan logo selalu mengikutinya.
+    LaunchedEffect(logo, tulisan, g.ukuran) {
         if (!siap) return@LaunchedEffect
         val m = min(g.ukuran.width, g.ukuran.height); val cx = g.ukuran.width / 2; val cy = g.ukuran.height / 2; val s = logo!!.width / Logo.LEBAR
         Langit.logo = floatArrayOf((logo.left - cx) / m, (cy - logo.top - (.06f + Logo.TINGGI / 2) * s) / m, logo.width / m); Langit.nama = floatArrayOf((tulisan!!.left - cx) / m, (cy - tulisan.center.y) / m, tulisan.width / m, tulisan.height / m)
+    }
+    LaunchedEffect(g, siap) {
+        if (!siap) return@LaunchedEffect
         if (beku != null) { g.t = beku; g.jam = beku; return@LaunchedEffect }
         val sejak = System.nanoTime(); while (!Langit.siap && !uji && System.nanoTime() - sejak < 4_000_000_000) withFrameNanos { }
         var lalu = withFrameNanos { it }
