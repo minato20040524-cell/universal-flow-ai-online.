@@ -29,15 +29,16 @@ class Mesin(private val resep: Resep, private val kuat: Float) {
         halus = "color_buffer_half_float" in e || "color_buffer_float" in e || Regex("ES 3\\.[2-9]").containsMatchIn(v)
         kecil = kanvas(kw, kh, false); a = kanvas(kw, kh, halus); b = kanvas(kw, kh, halus)
         k1 = kanvas(kw, kh, false); k2 = kanvas(kw, kh, false); l1 = kanvas(kw / 4 + 1, kh / 4 + 1, false); l2 = kanvas(kw / 4 + 1, kh / 4 + 1, false)
-        val id = IntArray(1); GLES30.glGenTextures(1, id, 0); lut = id[0]; tex.add(lut)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lut)
-        for (p in intArrayOf(GLES30.GL_TEXTURE_MIN_FILTER, GLES30.GL_TEXTURE_MAG_FILTER)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, p, GLES30.GL_LINEAR)
-        for (p in intArrayOf(GLES30.GL_TEXTURE_WRAP_S, GLES30.GL_TEXTURE_WRAP_T, GLES30.GL_TEXTURE_WRAP_R)) GLES30.glTexParameteri(GLES30.GL_TEXTURE_3D, p, GLES30.GL_CLAMP_TO_EDGE)
-        val n = Cerdas.N; val buf = ByteBuffer.allocateDirect(n * n * n * 16).order(ByteOrder.nativeOrder()).asFloatBuffer()
-        for (i in 0 until n * n * n) { buf.put(resep.lut, i * 3, 3); buf.put(1f) }; buf.flip()
-        GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
-        GLES30.glTexImage3D(GLES30.GL_TEXTURE_3D, 0, GLES30.GL_RGBA16F, n, n, n, 0, GLES30.GL_RGBA, GLES30.GL_FLOAT, buf)
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0)
+        // Tabel warna sebagai lembaran 2D 10-bit (33 petak biru berjajar): tekstur 3D pecahan tidak terbaca di sebagian GPU.
+        val n = Cerdas.N; val buf = ByteBuffer.allocateDirect(n * n * n * 4).order(ByteOrder.nativeOrder()).asIntBuffer()
+        fun q(i: Int) = (resep.lut[i] * 1023).roundToInt()
+        for (g in 0 until n) for (b in 0 until n) for (r in 0 until n) {
+            val k = (b * n * n + g * n + r) * 3
+            buf.put(q(k) or (q(k + 1) shl 10) or (q(k + 2) shl 20) or (3 shl 30))
+        }
+        buf.flip(); lut = tekstur(0, 0); tex.add(lut); GLES30.glPixelStorei(GLES30.GL_UNPACK_ALIGNMENT, 4)
+        GLES30.glTexImage2D(GLES30.GL_TEXTURE_2D, 0, GLES30.GL_RGB10_A2, n * n, n, 0, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_INT_2_10_10_10_REV, buf)
+        val id = IntArray(1)
         GLES30.glGenVertexArrays(1, id, 0); vao = id[0]
         periksa("siap")
     }
@@ -62,13 +63,12 @@ class Mesin(private val resep: Resep, private val kuat: Float) {
         lewat("kabur", KABUR, l2, l1.t) { v2(it, "d", 0f, .045f / 1.6f * w / h) }
         GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, lama[0]); GLES30.glViewport(port[0], port[1], port[2], port[3])
         val p = program("akhir", AKHIR); GLES30.glUseProgram(p)
-        pasang(0, masuk); pasang(1, kecil.t); pasang(2, if (halus) a.t else kecil.t); pasang(3, k1.t); pasang(4, l2.t)
-        GLES30.glActiveTexture(GLES30.GL_TEXTURE5); GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, lut)
+        pasang(0, masuk); pasang(1, kecil.t); pasang(2, if (halus) a.t else kecil.t); pasang(3, k1.t); pasang(4, l2.t); pasang(5, lut)
         for ((i, n) in listOf("t", "kecil", "pandu", "kilau", "kilauLebar", "lut").withIndex()) GLES30.glUniform1i(GLES30.glGetUniformLocation(p, n), i)
         val m = resep.situasi; val n = max(.006, m.noise / 255 * 2.5).toFloat()
         v2(p, "px", 1f / w, 1f / h); f(p, "n", n); f(p, "lokal", if (halus) (.24 + .24 * m.kabut).toFloat() else 0f); f(p, "waktu", (detik * 60).toInt() % 997 * 1f); f(p, "kuat", kuat)
         segitiga()
-        GLES30.glBindTexture(GLES30.GL_TEXTURE_3D, 0); for (i in 4 downTo 0) pasang(i, 0)
+        for (i in 5 downTo 0) pasang(i, 0)
         GLES30.glBindVertexArray(vaoLama[0]); periksa("gambar")
     }
 
@@ -131,21 +131,22 @@ class Mesin(private val resep: Resep, private val kuat: Float) {
         }
 
         private const val VERT = "#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));u=p;gl_Position=vec4(p*2.-1.,0.,1.);}"
-        private const val HEAD = "#version 300 es\nprecision highp float;precision highp sampler3D;in vec2 u;out vec4 o;uniform sampler2D t;const vec3 Y=vec3(.299,.587,.114);\n"
+        private const val HEAD = "#version 300 es\nprecision highp float;in vec2 u;out vec4 o;uniform sampler2D t;const vec3 Y=vec3(.299,.587,.114);\n"
         private const val KECIL = "uniform vec2 px;void main(){vec3 s=vec3(0.);for(int j=0;j<4;j++)for(int i=0;i<4;i++)s+=texture(t,u+(vec2(i,j)-1.5)*px).rgb;o=vec4(s/16.,1.);}"
         private const val KUADRAT = "uniform vec2 d;void main(){vec2 s=vec2(0.);for(int i=-4;i<=4;i++){float y=dot(texture(t,u+d*float(i)).rgb,Y);s+=vec2(y,y*y);}o=vec4(s/9.,0.,1.);}"
         private const val KOTAK = "uniform vec2 d;void main(){vec2 s=vec2(0.);for(int i=-4;i<=4;i++)s+=texture(t,u+d*float(i)).xy;o=vec4(s/9.,0.,1.);}"
         private const val PANDU = "uniform vec2 d;void main(){vec2 s=vec2(0.);for(int i=-4;i<=4;i++){vec2 m=texture(t,u+d*float(i)).xy;float v=max(m.y-m.x*m.x,0.),k=v/(v+.006);s+=vec2(k,m.x*(1.-k));}o=vec4(s/9.,0.,1.);}"
         private const val TERANG = "void main(){vec3 c=texture(t,u).rgb;float y=max(c.r,max(c.g,c.b));float r=0.;for(int j=0;j<6;j++)for(int i=0;i<6;i++){vec3 q=texture(t,(vec2(i,j)+.5)/6.).rgb;r+=step(.8,max(q.r,max(q.g,q.b)));}o=vec4(c*clamp((y-.68)/.3,0.,1.)*clamp(1.35-r/12.,.15,1.),1.);}"
         private const val KABUR = "uniform vec2 d;void main(){vec3 s=vec3(0.);float w=0.;for(int i=-5;i<=5;i++){float k=exp(-float(i*i)/5.12);s+=texture(t,u+d*float(i)).rgb*k;w+=k;}o=vec4(s/w,1.);}"
-        private const val AKHIR = """uniform sampler2D kecil,pandu,kilau,kilauLebar;uniform sampler3D lut;uniform vec2 px;uniform float n,lokal,waktu,kuat;
+        private const val AKHIR = """uniform sampler2D kecil,pandu,kilau,kilauLebar,lut;uniform vec2 px;uniform float n,lokal,waktu,kuat;
 float acak(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+vec3 warna(vec3 c){c*=32.;float b=min(floor(c.b),31.);vec2 q=vec2((b*33.+c.r+.5)/1089.,(c.g+.5)/33.);return mix(texture(lut,q).rgb,texture(lut,q+vec2(33./1089.,0.)).rgb,c.b-b);}
 void main(){vec4 m=texture(t,u);vec3 c=m.rgb;float y=dot(c,Y);
  vec3 k=texture(kecil,u).rgb;vec3 ca=c-y,cb=k-dot(k,Y);vec3 dc=abs(ca-cb);float w=clamp((9.-255.*max(dc.r,max(dc.g,dc.b)))/5.,0.,1.);
  float g=y*.25;g+=.125*(dot(texture(t,u+vec2(px.x,0.)).rgb,Y)+dot(texture(t,u-vec2(px.x,0.)).rgb,Y)+dot(texture(t,u+vec2(0.,px.y)).rgb,Y)+dot(texture(t,u-vec2(0.,px.y)).rgb,Y));
  g+=.0625*(dot(texture(t,u+px).rgb,Y)+dot(texture(t,u-px).rgb,Y)+dot(texture(t,u+vec2(px.x,-px.y)).rgb,Y)+dot(texture(t,u+vec2(-px.x,px.y)).rgb,Y));
  vec2 ab=texture(pandu,u).xy;float d=g-(ab.x*y+ab.y);float tambah=lokal*clamp(d*smoothstep(n,n*4.5,abs(d)),-.09,.09);
- vec3 x=clamp(y+tambah+mix(ca,cb,w),0.,1.);x=texture(lut,x*(32./33.)+.5/33.).rgb;
+ vec3 x=clamp(y+tambah+mix(ca,cb,w),0.,1.);x=warna(x);
  vec3 b=(texture(kilau,u).rgb+.6*texture(kilauLebar,u).rgb)*.132;x=1.-(1.-x)*(1.-min(b,.6));
  float r=length((u-vec2(.5,.52))/.75);x*=1.-.17*pow(clamp((r-.45)/.65,0.,1.),1.5);
  vec2 q=gl_FragCoord.xy+waktu*vec2(5.33,7.77);x+=(acak(q)+acak(q+17.1)-1.)*(1.7/255.);

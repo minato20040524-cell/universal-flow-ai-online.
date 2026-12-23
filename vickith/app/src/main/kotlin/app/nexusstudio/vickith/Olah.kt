@@ -74,7 +74,7 @@ object Olah {
     private suspend fun ekspor(c: Context, s: Sumber, efek: List<Effect>, laju: Int, f: File, maju: (Float) -> Unit) = withContext(Dispatchers.Main) {
         coroutineScope {
             suspendCancellableCoroutine<Unit> { k ->
-                val x = Transformer.Builder(c).setVideoMimeType(MimeTypes.VIDEO_H264)
+                val x = Transformer.Builder(c).setVideoMimeType(MimeTypes.VIDEO_H264).setMaxDelayBetweenMuxerSamplesMs(180_000)
                     .setEncoderFactory(DefaultEncoderFactory.Builder(c).setRequestedVideoEncoderSettings(VideoEncoderSettings.Builder().setBitrate(laju).build()).build())
                     .setVideoFrameProcessorFactory(DefaultVideoFrameProcessor.Factory.Builder().setSdrWorkingColorSpace(DefaultVideoFrameProcessor.WORKING_COLOR_SPACE_ORIGINAL).build())
                     .addListener(object : Transformer.Listener {
@@ -84,7 +84,7 @@ object Olah {
                 val item = EditedMediaItem.Builder(MediaItem.fromUri(s.uri)).setEffects(Effects(emptyList(), efek)).build()
                 val komposisi = Composition.Builder(EditedMediaItemSequence.Builder(item).build()).setHdrMode(Composition.HDR_MODE_TONE_MAP_HDR_TO_SDR_USING_OPEN_GL).build()
                 x.start(komposisi, f.path)
-                val h = ProgressHolder(); val j = launch { while (isActive) { if (x.getProgress(h) == Transformer.PROGRESS_STATE_AVAILABLE) maju(h.progress / 100f); delay(200) } }
+                val h = ProgressHolder(); val j = launch { while (isActive) { if (x.getProgress(h) == Transformer.PROGRESS_STATE_AVAILABLE) maju(min(h.progress, 99) / 100f); delay(200) } }
                 k.invokeOnCancellation { j.cancel(); android.os.Handler(android.os.Looper.getMainLooper()).post { x.cancel() } }
                 selesai = j
             }

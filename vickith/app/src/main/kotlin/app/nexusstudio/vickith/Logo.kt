@@ -35,8 +35,14 @@ object Logo {
     private val K = .585f to listOf(o(.0, .0, .075, .0, .075, 1.0, .0, 1.0), o(.485, .0, .585, .0, .245, .5, .585, 1.0, .485, 1.0, .145, .5))
     private val TE = .60f to listOf(o(.035, .0, .6, .0, .565, .075, .0, .075), o(.2625, .16, .3375, .16, .3375, 1.0, .2625, 1.0))
     private val H = .60f to listOf(o(.0, .0, .075, .0, .075, 1.0, .0, 1.0), o(.525, .0, .6, .0, .6, 1.0, .525, 1.0), o(.16, .4625, .44, .4625, .44, .5375, .16, .5375))
-    private val huruf = listOf(V, I, C, K, I, TE, H)
+    val huruf = listOf(V, I, C, K, I, TE, H)
     val LEBAR_NAMA = huruf.sumOf { it.first.toDouble() }.toFloat() + .27f * 6
+    /** Memecah huruf menjadi segi empat cembung untuk bentuk 3D-nya. C adalah satu pita, K punya satu siku. */
+    fun cembung(q: List<Offset>): List<List<Offset>> = when (q.size) {
+        4 -> listOf(q)
+        12 -> listOf(listOf(0, 1, 2, 11), listOf(11, 2, 3, 10), listOf(10, 3, 4, 9), listOf(9, 4, 5, 8), listOf(8, 5, 6, 7)).map { k -> k.map { q[it] } }
+        else -> listOf(listOf(q[0], q[1], q[2], q[5]), listOf(q[5], q[2], q[3], q[4]))
+    }
     fun DrawScope.nama(at: Offset, tinggi: Float, muncul: (Int) -> Float = { 1f }) {
         var x = 0f
         huruf.forEachIndexed { i, (l, p) ->

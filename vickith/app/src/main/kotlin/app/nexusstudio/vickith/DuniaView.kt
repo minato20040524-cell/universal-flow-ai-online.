@@ -1,0 +1,103 @@
+package app.nexusstudio.vickith
+
+import android.content.Context
+import android.graphics.SurfaceTexture
+import android.opengl.*
+import android.opengl.GLES30.*
+import android.view.TextureView
+import java.nio.*
+import kotlin.math.*
+
+/** Menggambar [Dunia] di utas sendiri. Resolusi dalamnya turun sendiri di HP yang lambat supaya gerakan tetap mulus. */
+class DuniaView(c: Context, private val isi: (Dunia.Saat) -> Unit) : TextureView(c), TextureView.SurfaceTextureListener {
+    @Volatile private var jalan = false; @Volatile private var tampak = true; private var utas: Thread? = null
+    init { surfaceTextureListener = this; isOpaque = true }
+
+    override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
+        jalan = true; utas = Thread({ try { gambar(st, w, h) } catch (e: Exception) { android.util.Log.w("Vickith", "dunia tidak bisa digambar", e); Langit.siap = true; post { visibility = GONE } } }, "dunia").apply { priority = Thread.MAX_PRIORITY; start() }
+    }
+    override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
+    override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+    override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean { jalan = false; utas?.join(1500); utas = null; return true }
+    override fun onWindowVisibilityChanged(v: Int) { super.onWindowVisibilityChanged(v); tampak = v == VISIBLE }
+
+    private fun gambar(st: SurfaceTexture, w: Int, h: Int) {
+        val z = min(1f, 1080f / min(w, h)); val lw = (w * z).toInt(); val lh = (h * z).toInt(); st.setDefaultBufferSize(lw, lh)
+        val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY); val v = IntArray(2); check(EGL14.eglInitialize(d, v, 0, v, 1)); val cfg = arrayOfNulls<EGLConfig>(1)
+        EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_NONE), 0, cfg, 0, 1, v, 0)
+        val c = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0); val s = EGL14.eglCreateWindowSurface(d, cfg[0], st, intArrayOf(EGL14.EGL_NONE), 0)
+        try {
+            check(EGL14.eglMakeCurrent(d, s, s, c)) { "EGL" }; val lukis = LukisDunia(context); val saat = Dunia.Saat(); var skala = 1f; var lambat = 0; var sudah = false; var gambarKe = 0
+            while (jalan) {
+                val hemat = Langit.hemat; if (!tampak || (hemat == 3 && sudah)) { Thread.sleep(80); continue }
+                isi(saat); val q = if (hemat == 0) skala else min(skala, .62f); val mulai = System.nanoTime(); lukis.gambar(saat, (lw * q).toInt(), (lh * q).toInt(), lw, lh, if (hemat == 0 && skala > .6f) 4 else 0); glFinish(); val biaya = (System.nanoTime() - mulai) / 1_000_000
+                if (!jalan || !EGL14.eglSwapBuffers(d, s)) break
+                if (gambarKe++ == 0) Langit.siap = true; if (BuildConfig.DEBUG && gambarKe % 5 == 1) android.util.Log.i("Vickith", "gambar $gambarKe, $biaya ms, ${(lw * q).toInt()} px, film ${saat.jam}")
+                if (gambarKe > 3) { lambat = if (biaya > (if (hemat == 0) 13 else 22)) lambat + 1 else max(0, lambat - 1); if (lambat > 4 && skala > .30f) { lambat = 0; skala *= if (biaya > 40) .6f else .82f } }
+                sudah = hemat > 0; if (hemat > 0) Thread.sleep(max(33 - biaya, biaya * (if (hemat == 2) 5 else 1))) // setelah pembuka, GPU dibiarkan untuk pekerjaan lain
+            }
+        } finally { EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(d, s); EGL14.eglDestroyContext(d, c); EGL14.eglReleaseThread() }
+    }
+}
+
+/** Pelukis: langit, benda 3D dengan MSAA, debu, lalu cahaya yang mekar. Semua di GPU. */
+class LukisDunia(private val k: Context) {
+    private fun baca(n: String) = k.assets.open("dunia/$n").bufferedReader().use { it.readText() }
+    private val penuh = "#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));u=p;gl_Position=vec4(p*2.-1.,0.,1.);}"
+    private class Program(val id: Int) { private val n = HashMap<String, Int>(); operator fun get(s: String) = n.getOrPut(s) { glGetUniformLocation(id, s) } }
+    private fun program(v: String, f: String): Program {
+        val p = glCreateProgram(); val ok = IntArray(1)
+        for ((t, s) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to f)) { val x = glCreateShader(t); glShaderSource(x, s); glCompileShader(x); glGetShaderiv(x, GL_COMPILE_STATUS, ok, 0); check(ok[0] == 1) { glGetShaderInfoLog(x) }; glAttachShader(p, x) }
+        glLinkProgram(p); glGetProgramiv(p, GL_LINK_STATUS, ok, 0); check(ok[0] == 1) { glGetProgramInfoLog(p) }; return Program(p)
+    }
+    private val langit = baca("langit.glsl") + "\n"; private val benda = baca("benda.vert").trim()
+    private val ruang = program(penuh, langit + baca("ruang.frag")); private val logam = program(benda, langit + baca("logam.frag")); private val kristal = program(benda, langit + baca("kristal.frag")); private val debu = program(baca("debu.vert").trim(), baca("debu.frag").trim()); private val mekar = program(penuh, baca("mekar.frag").trim()); private val akhir = program(penuh, baca("akhir.frag").trim())
+    private val kosong = satu { glGenVertexArrays(1, it, 0) }; private val vao = satu { glGenVertexArrays(1, it, 0) }
+    private fun satu(f: (IntArray) -> Unit) = IntArray(1).also(f)[0]
+    private fun apung(a: FloatArray) = ByteBuffer.allocateDirect(a.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(a).also { it.position(0) }
+    private fun tekstur(w: Int, h: Int, dalam: Int, f: Int, t: Int, d: Buffer?, kecil: Int = GL_LINEAR, tepi: Int = GL_CLAMP_TO_EDGE): Int { val x = satu { glGenTextures(1, it, 0) }; glBindTexture(GL_TEXTURE_2D, x); glTexImage2D(GL_TEXTURE_2D, 0, dalam, w, h, 0, f, t, d); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, kecil); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, tepi); glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, tepi); return x }
+    private fun bingkai(t: Int): Int { val f = satu { glGenFramebuffers(1, it, 0) }; glBindFramebuffer(GL_FRAMEBUFFER, f); glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, t, 0); return f }
+    private val tu: Int; private val te: Int; private val ts: Int; private val nTitik = Dunia.bentuk.size / 7
+
+    init {
+        val (u, e) = Dunia.tabel(); tu = tekstur(Dunia.TX, Dunia.TY, GL_R16F, GL_RED, GL_FLOAT, apung(u)); te = tekstur(Dunia.TX, 1, GL_R16F, GL_RED, GL_FLOAT, apung(e))
+        ts = tekstur(1024, 1024, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, null, GL_LINEAR_MIPMAP_LINEAR, GL_REPEAT); val f = bingkai(ts); val serat = program(penuh, baca("serat.frag").trim()); glBindVertexArray(kosong); glViewport(0, 0, 1024, 1024); glUseProgram(serat.id); glDrawArrays(GL_TRIANGLES, 0, 3); glBindTexture(GL_TEXTURE_2D, ts); glGenerateMipmap(GL_TEXTURE_2D)
+        if (glGetString(GL_EXTENSIONS)?.contains("GL_EXT_texture_filter_anisotropic") == true) glTexParameterf(GL_TEXTURE_2D, 0x84FE, 4f)
+        glDeleteFramebuffers(1, intArrayOf(f), 0); glDeleteProgram(serat.id)
+        glBindVertexArray(vao); glBindBuffer(GL_ARRAY_BUFFER, satu { glGenBuffers(1, it, 0) }); glBufferData(GL_ARRAY_BUFFER, Dunia.bentuk.size * 4, apung(Dunia.bentuk), GL_STATIC_DRAW)
+        for ((i, n, o) in listOf(Triple(0, 3, 0), Triple(1, 3, 12), Triple(2, 1, 24))) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, n, GL_FLOAT, false, 28, o) }
+    }
+
+    // Kanvas dalam, dibuat ulang bila ukurannya berubah.
+    private var w = 0; private var h = 0; private var ms = -1; private var fMs = 0; private var t0 = 0; private var f0 = 0; private class Tingkat(val w: Int, val h: Int, val t: Int, val f: Int); private var tingkat = emptyList<Tingkat>(); private var penyangga = IntArray(0)
+    private fun siapkan(lw: Int, lh: Int, sampel: Int) {
+        if (lw == w && lh == h && sampel == ms) return
+        if (ms >= 0) { glDeleteFramebuffers(2 + tingkat.size, intArrayOf(fMs, f0) + tingkat.map { it.f }, 0); glDeleteTextures(1 + tingkat.size, intArrayOf(t0) + tingkat.map { it.t }, 0); glDeleteRenderbuffers(penyangga.size, penyangga, 0) }
+        w = lw; h = lh; ms = sampel; fun t(a: Int, b: Int) = tekstur(a, b, GL_RGB10_A2, GL_RGBA, GL_UNSIGNED_INT_2_10_10_10_REV, null)
+        t0 = t(w, h); f0 = bingkai(t0); tingkat = listOf(4, 8, 16, 32).map { val a = (w + it - 1) / it; val b = (h + it - 1) / it; val x = t(a, b); Tingkat(a, b, x, bingkai(x)) }
+        fMs = satu { glGenFramebuffers(1, it, 0) }; glBindFramebuffer(GL_FRAMEBUFFER, fMs); penyangga = IntArray(2).also { glGenRenderbuffers(2, it, 0) }
+        listOf(GL_COLOR_ATTACHMENT0 to GL_RGB10_A2, GL_DEPTH_ATTACHMENT to GL_DEPTH_COMPONENT16).forEachIndexed { i, (a, f) -> glBindRenderbuffer(GL_RENDERBUFFER, penyangga[i]); glRenderbufferStorageMultisample(GL_RENDERBUFFER, sampel, f, w, h); glFramebufferRenderbuffer(GL_FRAMEBUFFER, a, GL_RENDERBUFFER, penyangga[i]) }
+        check(glCheckFramebufferStatus(GL_FRAMEBUFFER) == GL_FRAMEBUFFER_COMPLETE) { "kanvas" }
+    }
+
+    private fun pakai(p: Program, s: Dunia.Saat) {
+        glUseProgram(p.id); glUniform1i(p["tabelU"], 0); glUniform1i(p["tabelE"], 1); glUniform1i(p["serat"], 2); glUniform3fv(p["kam"], 1, s.kam, 0); glUniformMatrix3fv(p["basis"], 1, false, s.basis, 0); glUniform2f(p["ukuran"], w.toFloat(), h.toFloat()); glUniform2fv(p["pusat"], 1, s.pusat, 0)
+        for ((n, x) in listOf("jam" to s.jam, "fokus" to Dunia.FOKUS, "terang" to s.terang, "lorong" to s.lorong, "mulut" to s.mulut, "laju" to s.laju, "tampak" to s.tampak)) glUniform1f(p[n], x)
+        glUniform4f(p["kilat"], 0f, 0f, 0f, s.kilat); glUniform3fv(p["permata"], 1, s.permata, 0); glUniform1fv(p["nyala"], 12, s.nyala, 0); glUniformMatrix4fv(p["letak"], 12, false, s.letak, 0); glUniform4fv(p["percik"], 4, s.percik, 0); glUniform3fv(p["geser"], 1, s.geser, 0)
+    }
+    private fun ikat(i: Int, t: Int) { glActiveTexture(GL_TEXTURE0 + i); glBindTexture(GL_TEXTURE_2D, t) }
+
+    fun gambar(s: Dunia.Saat, dw: Int, dh: Int, lw: Int, lh: Int, sampel: Int) {
+        siapkan(dw, dh, sampel); ikat(0, tu); ikat(1, te); ikat(2, ts); glBindFramebuffer(GL_FRAMEBUFFER, fMs); glViewport(0, 0, w, h); glDepthMask(true); glClear(GL_DEPTH_BUFFER_BIT or GL_COLOR_BUFFER_BIT); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindVertexArray(kosong); pakai(ruang, s); glDrawArrays(GL_TRIANGLES, 0, 3)
+        if (s.tampak > 0) {
+            glBindVertexArray(vao); glEnable(GL_DEPTH_TEST); glEnable(GL_BLEND); glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA); pakai(logam, s); glDrawArrays(GL_TRIANGLES, 0, Dunia.awalKristal)
+            glDepthMask(false); pakai(kristal, s); glEnable(GL_CULL_FACE); for (i in 0..1) { glCullFace(if (i == 1) GL_BACK else GL_FRONT); glUniform1f(kristal["depan"], i.toFloat()); glDrawArrays(GL_TRIANGLES, Dunia.awalKristal, nTitik - Dunia.awalKristal) }; glDisable(GL_CULL_FACE)
+        }
+        if (s.debu > 0) { glEnable(GL_DEPTH_TEST); glDepthMask(false); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glBindVertexArray(kosong); pakai(debu, s); glDrawArrays(GL_POINTS, 0, 620) }
+        glDepthMask(true); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindFramebuffer(GL_READ_FRAMEBUFFER, fMs); glBindFramebuffer(GL_DRAW_FRAMEBUFFER, f0); glBlitFramebuffer(0, 0, w, h, 0, 0, w, h, GL_COLOR_BUFFER_BIT, GL_NEAREST)
+        glBindVertexArray(kosong); glUseProgram(mekar.id); var a = t0; var aw = w; var ah = h
+        tingkat.forEachIndexed { i, m -> glBindFramebuffer(GL_FRAMEBUFFER, m.f); glViewport(0, 0, m.w, m.h); ikat(0, a); glUniform1i(mekar["asal"], 0); val j = if (i == 0) 1.6f else 1f; glUniform2f(mekar["langkah"], j / aw, j / ah); glUniform1f(mekar["ambang"], if (i == 0) .55f else 0f); glDrawArrays(GL_TRIANGLES, 0, 3); a = m.t; aw = m.w; ah = m.h }
+        glBindFramebuffer(GL_FRAMEBUFFER, 0); glViewport(0, 0, lw, lh); glUseProgram(akhir.id); ikat(0, t0); glUniform1i(akhir["asal"], 0); tingkat.forEachIndexed { i, m -> ikat(i + 1, m.t); glUniform1i(akhir["m${i + 1}"], i + 1) }
+        glUniform2f(akhir["ukuran"], lw.toFloat(), lh.toFloat()); glUniform1f(akhir["redup"], s.redup); glUniform1f(akhir["jam"], s.jam); glUniform1f(akhir["silau"], s.silau); glDrawArrays(GL_TRIANGLES, 0, 3)
+    }
+}

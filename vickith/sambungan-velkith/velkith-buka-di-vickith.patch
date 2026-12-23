@@ -1,5 +1,5 @@
---- a/apps/nexus_studio/android/app/src/main/AndroidManifest.xml	2026-12-23 03:52:04.994793413 +0000
-+++ b/apps/nexus_studio/android/app/src/main/AndroidManifest.xml	2026-12-23 09:22:41.742543722 +0000
+--- a/apps/nexus_studio/android/app/src/main/AndroidManifest.xml
++++ b/apps/nexus_studio/android/app/src/main/AndroidManifest.xml
 @@ -76,6 +76,16 @@
                  <data android:mimeType="audio/*"/>
              </intent-filter>
@@ -25,8 +25,80 @@
          <!-- Voices for reading text aloud. -->
          <intent>
              <action android:name="android.intent.action.TTS_SERVICE"/>
---- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/MainActivity.kt	2026-12-23 03:52:04.995152191 +0000
-+++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/MainActivity.kt	2026-12-23 09:22:41.742311095 +0000
+--- a/apps/nexus_studio/android/app/src/main/assets/vickith/portal.frag
++++ b/apps/nexus_studio/android/app/src/main/assets/vickith/portal.frag
+@@ -0,0 +1,59 @@
++#version 300 es
++precision highp float;
++// Layar Velkith terpilin utuh ke dalam lubang hitam, lalu kamera ikut masuk ke lubang cacing.
++// Berakhir di lorong yang sama dengan awal pembuka Vickith. t: 0..1.
++in vec2 u; out vec4 o; uniform sampler2D layar, serat; uniform vec2 ukuran; uniform float t;
++// Lubang cacing sungguhan: tabung berjari-jari 1 yang berbelok (sumbu B*z*z), kamera di porosnya.
++// Mengembalikan jarak ke dinding; h = titik pada penampang tabung.
++float tabung(vec2 p,vec2 B,float R,float akhir,out vec2 h){float z=.02,lb=length(B),lp=length(p);for(int i=0;i<18;i++){h=p*z-B*z*z;float g=max(R-length(h),0.),k=lp+2.*lb*z;z+=2.*g/(k+sqrt(k*k+4.*lb*g)+1e-3);if(z>akhir)break;}h=p*z-B*z*z;return z;}
++vec4 kain(vec2 k){float b=fract(k.x+.5);vec2 dx=dFdx(k),dy=dFdy(k),ex=vec2(dFdx(b),dx.y),ey=vec2(dFdy(b),dy.y);bool j=abs(dx.x)+abs(dy.x)>abs(ex.x)+abs(ey.x);if(j){dx=ex;dy=ey;}
++ float x=textureGrad(serat,k*vec2(2.,.075),dx*vec2(2.,.075),dy*vec2(2.,.075)).r;vec2 w=vec2((x-.5)*.22,(x-.5)*.10);
++ return vec4(x,textureGrad(serat,k*vec2(3.,.105)+w+.3,dx*vec2(3.,.105),dy*vec2(3.,.105)).g,textureGrad(serat,k*vec2(3.,.105)+w+vec2(.3,.336),dx*vec2(3.,.105),dy*vec2(3.,.105)).g,textureGrad(serat,k*vec2(9.,.030)+w,dx*vec2(9.,.030),dy*vec2(9.,.030)).b);}
++// jalan: jauh yang sudah ditempuh; depan: cahaya baru sampai di kedalaman ini; zE: jarak mulut.
++vec3 terowongan(vec2 p,vec2 B,float zE,float jalan,float depan){
++ const vec3 UNGU=vec3(.16,.09,.30),MAWARL=vec3(.95,.48,.56),EMASL=vec3(1.,.80,.62),PUTIH=vec3(1.,.90,.86);
++ vec2 h;float z=min(tabung(p,B,1.,zE,h),zE);float s=z+jalan;vec4 n=kain(vec2(atan(h.y,h.x)/6.2831853+s*.021,s));
++ float awan=smoothstep(.30,.80,n.x),urat=smoothstep(.42,.95,n.y),lekuk=clamp(.5+2.6*(n.y-n.z),0.,1.6);
++ float ujung=exp(-(zE-z)*.16),redam=exp(-z*.040),sampai=.13+.87*smoothstep(depan-3.,depan+5.,z);
++ vec3 c=mix(UNGU*.35,MAWARL,awan*urat)*(.10+.9*awan)*(.25+lekuk);c+=EMASL*urat*urat*lekuk*.50*(.35+awan);
++ c+=PUTIH*pow(smoothstep(.55,.92,n.w),3.)*.55*(.3+awan);
++ float g=abs(fract(s/7.)-.5)*7.;c+=mix(EMASL,MAWARL,.4)*(exp(-g*g*26.)*.75+exp(-g*2.6)*.16)*(.25+1.2*n.x*urat);        // cincin cahaya tiap 7 satuan
++ c*=(redam*.68+ujung*1.15)*sampai*smoothstep(.0,1.6,z);
++ // Selubung gas tipis yang lebih dekat: memberi kedalaman saat berbelok.
++ float zd=tabung(p,B,.58,zE,h);if(zd<min(z,zE)){float sd=zd*1.+jalan*1.25;vec4 m=kain(vec2(atan(h.y,h.x)/6.2831853-sd*.028,sd*1.3+3.));float t=smoothstep(.52,.90,m.x)*smoothstep(.45,.95,m.y);
++  c=mix(c,vec3(.05,.03,.08),t*.35*sampai)+mix(MAWARL,EMASL,m.y)*t*t*1.05*(exp(-zd*.06)*.5+exp(-(zE-zd)*.16))*smoothstep(depan-3.,depan+5.,zd)*smoothstep(.3,2.,zd);}
++ return c;}
++float acak(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
++vec3 angkasa(vec2 q){vec3 c=vec3(.16,.08,.26)*pow(texture(serat,q*.22+.1).r,3.)*.55+vec3(.40,.16,.24)*pow(texture(serat,q*.17+.6).g,4.)*.35;
++ for(int i=0;i<2;i++){vec2 g=q*(i==0?26.:47.),s=floor(g);float a=acak(s+float(i)*71.);if(a>.86){vec2 d=g-s-.5-(vec2(acak(s+3.),acak(s+9.))-.5)*.7;c+=vec3(1.,.94,.92)*exp(-dot(d,d)*(i==0?420.:260.))*(a-.86)*9.;}}return c;}
++void main(){
++ float sisi=min(ukuran.x,ukuran.y);vec2 p=(u-.5)*ukuran/sisi;
++ float lahir=smoothstep(0.,.34,t),sedot=smoothstep(.04,.86,t),telan=clamp((t-.54)/.38,0.,1.);
++ p*=1.-.10*sin(3.14159*clamp(t/.55,0.,1.));                                        // kamera sedikit mundur lalu menukik
++ float gul=.55*sedot*sedot;p=mat2(cos(gul),-sin(gul),sin(gul),cos(gul))*p;
++ float r=length(p)+1e-4,a=atan(p.y,p.x);vec2 d=p/r;
++ float R=.135*lahir*lahir+1.75*telan*telan*telan,E=R*1.75,x=r/max(R,.02);
++ // Aliran masuk: bahan di jarak r dulu ada di jarak r0, sehingga tak ada bagian layar yang hilang mendadak.
++ float habis=pow(sedot,1.7)*1.75;float r0=pow(pow(r,2.2)+habis,1./2.2);
++ float pilin=habis*(1.05/(r+.22)+.35);float ca=cos(pilin),sa=sin(pilin);vec2 q=mat2(ca,-sa,sa,ca)*d*(r0-E*E/r*.35*(1.-sedot));
++ vec2 k=q*sisi/ukuran+.5;vec2 e=min(k,1.-k);float ada=smoothstep(-.002,.004,min(e.x,e.y));
++ vec2 dx=vec2(dFdx(k.x),-dFdx(k.y)),dy=vec2(dFdy(k.x),-dFdy(k.y)),arah=mat2(ca,-sa,sa,ca)*vec2(-d.y,d.x)*sisi/ukuran*.020*sedot;vec3 l=vec3(0.);
++ for(int i=0;i<6;i++){vec2 s=k+arah*(float(i)-2.5)/2.5/(r+.35);l+=textureGrad(layar,vec2(s.x,1.-s.y),dx,dy).rgb;}l=pow(l/6.,vec3(2.1));
++ float curam=habis/(pow(r,2.2)+.25);                                               // lembar layar melengkung ke corong
++ l=l*mix(1.,1.5,clamp(curam*.35,0.,1.))*(1.-.45*clamp(curam*.22*(.6+.4*dot(d,vec2(-.5,-.8))),0.,1.))+vec3(1.,.72,.62)*clamp(curam-.9,0.,3.)*.016*sedot;
++ float pinggir=exp(-abs(min(e.x,e.y))/(.0022+.004*sedot))*sedot*(1.-smoothstep(.7,.95,sedot));
++ float lensa=r-E*E/r;vec3 c=mix(angkasa(d*lensa*(1.+.4*sedot)+.7),l,ada)+vec3(.86,.90,1.)*pinggir*.55;
++ // Gas panas dari bahan yang jatuh.
++ float kk=a/6.2831853;vec2 dk=vec2(dFdx(kk),dFdy(kk));if(abs(dk.x)+abs(dk.y)>.3)dk=vec2(0.);float w1=t*3.4/pow(max(x,.9),1.5)+.32*log(max(x,.3));float xx=dFdx(x),xy=dFdy(x);
++ float n1=textureGrad(serat,vec2(kk*2.+w1*2.,x*.17),vec2(dk.x*2.,xx*.17),vec2(dk.y*2.,xy*.17)).r,n2=textureGrad(serat,vec2(kk*3.+w1*3.,x*.55+.2),vec2(dk.x*3.,xx*.55),vec2(dk.y*3.,xy*.55)).g,n3=textureGrad(serat,vec2(kk*2.+w1*2.,x*2.1),vec2(dk.x*2.,xx*2.1),vec2(dk.y*2.,xy*2.1)).g;
++ float s=smoothstep(.36,.92,n1*.35+n2*.40+n3*.25);float cak=smoothstep(1.08,1.45,x)*smoothstep(3.9,1.5,x)*smoothstep(.10,.36,t),dop=1.+.55*cos(a+gul-.35);
++ vec3 w=mix(vec3(.20,.10,.38),vec3(.80,.34,.46),smoothstep(3.8,2.5,x));w=mix(w,vec3(1.,.66,.46),smoothstep(2.7,1.8,x));w=mix(w,vec3(1.,.90,.80),smoothstep(1.9,1.25,x));
++ float pudar=1.-smoothstep(.80,.92,t);
++ c=mix(c,vec3(.01,.006,.016),cak*(.25+.65*s)*pudar)+w*cak*(.02+.10*s+1.9*s*s*s)*dop*dop*pudar;
++ float halo=exp(-abs(x-1.)/.045)+.10*exp(-abs(x-1.)/.22);c+=vec3(1.,.80,.70)*halo*.95*lahir*(1.-smoothstep(.84,.95,t));
++ // Di dalam lubang: lorong yang berbelok.
++ vec2 pp=(u-.5)*ukuran/sisi;float jln=(t-1.)*1.7*8.1;vec2 B=.040*vec2(cos(.9),sin(.9));
++ vec3 lr=terowongan(pp,B,28.5714,jln,mix(-6.,26.,smoothstep(.90,1.,t)))*smoothstep(.34,.70,t);
++ c=mix(lr,c,smoothstep(.985-.004,1.005,x));
++ c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);vec3 asli=texture(layar,vec2(u.x,1.-u.y)).rgb;c=pow(clamp(c,0.,1.),vec3(1./2.1));
++ o=vec4(mix(asli,c,smoothstep(0.,.08,t)),1.);}
+--- a/apps/nexus_studio/android/app/src/main/assets/vickith/serat.frag
++++ b/apps/nexus_studio/android/app/src/main/assets/vickith/serat.frag
+@@ -0,0 +1,7 @@
++#version 300 es
++precision highp float; in vec2 u; out vec4 o;
++float h(vec2 p,float n){p=mod(p,n);vec3 q=fract(vec3(p.xyx)*.1031+n*.017);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
++float d(vec2 p,float n){vec2 i=floor(p),f=fract(p);f=f*f*f*(f*(f*6.-15.)+10.);return mix(mix(h(i,n),h(i+vec2(1,0),n),f.x),mix(h(i+vec2(0,1),n),h(i+vec2(1,1),n),f.x),f.y);}
++float awan(vec2 p,float n){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*d(p*n,n);n*=2.;a*=.52;}return s/.97;}
++float bubung(vec2 p,float n){float a=.5,s=0.;for(int i=0;i<6;i++){s+=a*(1.-abs(2.*d(p*n+n,n)-1.));n*=2.;a*=.5;}return s;}
++void main(){vec2 w=vec2(awan(u,3.),awan(u+.37,3.))*.22;o=vec4(awan(u+w,4.),bubung(u+w*.6,5.)*1.05-.12,awan(u.yx+.5,16.),1.);}
+--- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/MainActivity.kt
++++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/MainActivity.kt
 @@ -75,6 +75,7 @@
          super.configureFlutterEngine(flutterEngine)
          voice = VoiceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
@@ -35,9 +107,9 @@
          MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexus/share").setMethodCallHandler { call, result ->
              if (call.method == "take") result.success(ShareActivity.take()) else result.notImplemented()
          }
---- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt	1970-01-01 00:00:00.000000000 +0000
-+++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt	2026-12-23 09:22:41.729006077 +0000
-@@ -0,0 +1,66 @@
+--- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt
++++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt
+@@ -0,0 +1,68 @@
 +package app.nexusstudio.nexus_studio
 +
 +import android.app.Activity
@@ -67,7 +139,7 @@
 +                    Thread {
 +                        try {
 +                            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.vickith", hand(File(path!!)))
-+                            activity.runOnUiThread {
++                            activity.runOnUiThread { VickithPortal.play(activity) {
 +                                try {
 +                                    activity.startActivity(
 +                                        Intent(Intent.ACTION_SEND).setType("video/mp4").setPackage(APP)
@@ -75,11 +147,13 @@
 +                                            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
 +                                            .apply { clipData = ClipData.newRawUri("", uri) }
 +                                    )
++                                    @Suppress("DEPRECATION")
++                                    activity.overridePendingTransition(0, 0)
 +                                    result.success(true)
 +                                } catch (e: Exception) {
 +                                    result.error("open_failed", e.message, null)
 +                                }
-+                            }
++                            } }
 +                        } catch (e: Exception) {
 +                            activity.runOnUiThread { result.error("open_failed", e.message, null) }
 +                        }
@@ -104,13 +178,172 @@
 +        return out
 +    }
 +}
---- a/apps/nexus_studio/android/app/src/main/res/xml/vickith_paths.xml	1970-01-01 00:00:00.000000000 +0000
-+++ b/apps/nexus_studio/android/app/src/main/res/xml/vickith_paths.xml	2026-12-23 09:22:41.730152897 +0000
+--- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithPortal.kt
++++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithPortal.kt
+@@ -0,0 +1,156 @@
++package app.nexusstudio.nexus_studio
++
++import android.app.Activity
++import android.graphics.Bitmap
++import android.graphics.SurfaceTexture
++import android.opengl.*
++import android.opengl.GLES30.*
++import android.os.Handler
++import android.os.Looper
++import android.view.*
++import kotlin.math.min
++
++/// The way to Vickith: the screen bends, is wound up and falls into a black
++/// hole. Vickith opens in the same tunnel, so both films are one movement.
++object VickithPortal {
++    private const val SECONDS = 1.7f
++
++    /// Plays the film over [activity], then calls [then] once, on the main
++    /// thread. Without a picture or a GPU it goes on at once.
++    fun play(activity: Activity, then: () -> Unit) {
++        val root = activity.window.decorView as ViewGroup
++        val main = Handler(Looper.getMainLooper())
++        var over = false
++        fun go(view: View?) {
++            if (over) return
++            over = true
++            then()
++            // Stays until the other app covers it.
++            if (view != null) main.postDelayed({ root.removeView(view) }, 900)
++        }
++        val z = min(1f, 1080f / root.width)
++        val picture = try { Bitmap.createBitmap((root.width * z).toInt(), (root.height * z).toInt(), Bitmap.Config.ARGB_8888) } catch (e: Exception) { return go(null) }
++        val still = android.provider.Settings.Global.getFloat(activity.contentResolver, android.provider.Settings.Global.ANIMATOR_DURATION_SCALE, 1f) == 0f
++        if (still) return go(null)
++        val taken = PixelCopy.OnPixelCopyFinishedListener { r ->
++            if (r != PixelCopy.SUCCESS || activity.isFinishing) go(null)
++            else {
++                val view = Film(activity, picture) { v -> main.post { go(v) } }
++                root.addView(view, ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT))
++                // Whatever happens on the GPU, the video is handed over.
++                main.postDelayed({ go(view) }, 3200)
++            }
++        }
++        try {
++            // Flutter draws on a surface of its own.
++            val surface = find(root)
++            if (surface != null) PixelCopy.request(surface, picture, taken, main) else if (android.os.Build.VERSION.SDK_INT >= 26) PixelCopy.request(activity.window, picture, taken, main) else go(null)
++        } catch (e: IllegalArgumentException) {
++            go(null)
++        }
++    }
++
++    private fun find(v: View): SurfaceView? {
++        if (v is SurfaceView && v.isShown) return v
++        if (v is ViewGroup) for (i in 0 until v.childCount) find(v.getChildAt(i))?.let { return it }
++        return null
++    }
++
++    private class Film(private val a: Activity, private val picture: Bitmap, private val done: (View) -> Unit) : TextureView(a), TextureView.SurfaceTextureListener {
++        @Volatile private var alive = true
++        private var thread: Thread? = null
++
++        init {
++            surfaceTextureListener = this
++            isOpaque = false
++            isClickable = true
++        }
++
++        override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
++            st.setDefaultBufferSize(picture.width, picture.height)
++            thread = Thread { try { draw(st) } catch (e: Exception) { android.util.Log.w("VickithPortal", e) } finally { done(this) } }.apply { start() }
++        }
++        override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
++        override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
++        override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
++            alive = false
++            thread?.join(800)
++            return true
++        }
++
++        private fun program(f: String): Int {
++            val p = glCreateProgram()
++            val ok = IntArray(1)
++            val v = "#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));u=p;gl_Position=vec4(p*2.-1.,0.,1.);}"
++            for ((t, s) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to a.assets.open("vickith/$f").bufferedReader().use { it.readText() }.trim())) {
++                val x = glCreateShader(t)
++                glShaderSource(x, s)
++                glCompileShader(x)
++                glGetShaderiv(x, GL_COMPILE_STATUS, ok, 0)
++                check(ok[0] == 1) { glGetShaderInfoLog(x) }
++                glAttachShader(p, x)
++            }
++            glLinkProgram(p)
++            return p
++        }
++
++        private fun draw(st: SurfaceTexture) {
++            val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY)
++            val n = IntArray(2)
++            check(EGL14.eglInitialize(d, n, 0, n, 1))
++            val cfg = arrayOfNulls<EGLConfig>(1)
++            EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_NONE), 0, cfg, 0, 1, n, 0)
++            val c = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
++            val s = EGL14.eglCreateWindowSurface(d, cfg[0], st, intArrayOf(EGL14.EGL_NONE), 0)
++            try {
++                check(EGL14.eglMakeCurrent(d, s, s, c))
++                val id = IntArray(4)
++                glGenVertexArrays(1, id, 0)
++                glBindVertexArray(id[0])
++                val fibre = program("serat.frag")
++                val film = program("portal.frag")
++                glGenTextures(2, id, 1)
++                glBindTexture(GL_TEXTURE_2D, id[1])
++                glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1024, 1024, 0, GL_RGBA, GL_UNSIGNED_BYTE, null)
++                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
++                glGenFramebuffers(1, id, 3)
++                glBindFramebuffer(GL_FRAMEBUFFER, id[3])
++                glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, id[1], 0)
++                glViewport(0, 0, 1024, 1024)
++                glUseProgram(fibre)
++                glDrawArrays(GL_TRIANGLES, 0, 3)
++                glGenerateMipmap(GL_TEXTURE_2D)
++                glBindFramebuffer(GL_FRAMEBUFFER, 0)
++                glActiveTexture(GL_TEXTURE1)
++                glBindTexture(GL_TEXTURE_2D, id[2])
++                for (k in intArrayOf(GL_TEXTURE_MIN_FILTER, GL_TEXTURE_MAG_FILTER)) glTexParameteri(GL_TEXTURE_2D, k, GL_LINEAR)
++                for (k in intArrayOf(GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T)) glTexParameteri(GL_TEXTURE_2D, k, GL_CLAMP_TO_EDGE)
++                GLUtils.texImage2D(GL_TEXTURE_2D, 0, picture, 0)
++                glGenerateMipmap(GL_TEXTURE_2D)
++                glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR)
++                glViewport(0, 0, picture.width, picture.height)
++                glUseProgram(film)
++                glUniform1i(glGetUniformLocation(film, "serat"), 0)
++                glUniform1i(glGetUniformLocation(film, "layar"), 1)
++                glUniform2f(glGetUniformLocation(film, "ukuran"), picture.width.toFloat(), picture.height.toFloat())
++                val at = glGetUniformLocation(film, "t")
++                var t = 0f
++                var last = System.nanoTime()
++                while (alive) {
++                    glUniform1f(at, min(1f, t / SECONDS))
++                    glDrawArrays(GL_TRIANGLES, 0, 3)
++                    if (!EGL14.eglSwapBuffers(d, s) || t >= SECONDS) break
++                    val now = System.nanoTime()
++                    // A slow frame never makes a jump.
++                    t += min((now - last) / 1e9f, .034f)
++                    last = now
++                }
++            } finally {
++                EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
++                EGL14.eglDestroySurface(d, s)
++                EGL14.eglDestroyContext(d, c)
++                EGL14.eglReleaseThread()
++            }
++        }
++    }
++}
+--- a/apps/nexus_studio/android/app/src/main/res/xml/vickith_paths.xml
++++ b/apps/nexus_studio/android/app/src/main/res/xml/vickith_paths.xml
 @@ -0,0 +1,2 @@
 +<?xml version="1.0" encoding="utf-8"?>
 +<paths><cache-path name="vickith" path="vickith/"/></paths>
---- a/apps/nexus_studio/lib/widgets/render_sheet.dart	2026-12-23 03:52:05.021825015 +0000
-+++ b/apps/nexus_studio/lib/widgets/render_sheet.dart	2026-12-23 09:22:41.742131389 +0000
+--- a/apps/nexus_studio/lib/widgets/render_sheet.dart
++++ b/apps/nexus_studio/lib/widgets/render_sheet.dart
 @@ -13,6 +13,7 @@
  import '../ui/theme.dart';
  import 'export_check.dart';
@@ -127,8 +360,8 @@
      ]);
    }
  }
---- a/apps/nexus_studio/lib/widgets/vickith_panel.dart	1970-01-01 00:00:00.000000000 +0000
-+++ b/apps/nexus_studio/lib/widgets/vickith_panel.dart	2026-12-23 09:22:41.726152897 +0000
+--- a/apps/nexus_studio/lib/widgets/vickith_panel.dart
++++ b/apps/nexus_studio/lib/widgets/vickith_panel.dart
 @@ -0,0 +1,73 @@
 +import 'package:flutter/services.dart';
 +

@@ -19,6 +19,7 @@ class UjiActivity : Activity() {
                 Log.i("Uji", "BACA ${d()} ${s.w}x${s.h} ${s.fps}fps ${s.durasiUs}us ${s.resep!!.situasi}")
                 val p = withContext(Dispatchers.Default) { Mesin.gambar(s.contoh!!, s.resep!!, 1f) }
                 File(filesDir, "contoh.png").outputStream().use { s.contoh!!.compress(Bitmap.CompressFormat.PNG, 100, it) }; File(filesDir, "pratinjau.png").outputStream().use { p.compress(Bitmap.CompressFormat.PNG, 100, it) }; Log.i("Uji", "PRATINJAU ${d()}")
+                if (intent.getBooleanExtra("cukup", false)) { Log.i("Uji", "SELESAI pratinjau"); return@launch }
                 val h = Olah.jalan(applicationContext, s, Pilihan(intent.getBooleanExtra("warna", true), 1f, intent.getBooleanExtra("stabil", true), Tujuan.valueOf(intent.getStringExtra("tujuan") ?: "PENUH"))) { t, m -> Log.i("Uji", "$t ${(m * 100).toInt()}%") }
                 h.file.copyTo(File(filesDir, "keluar.mp4"), overwrite = true); Log.i("Uji", "SELESAI ${d()} ${h.w}x${h.h} ${h.bait} ${h.catatan}")
             } catch (e: Throwable) { Log.e("Uji", "GAGAL", e) }

@@ -1,5 +1,5 @@
 <resources>
-    <color name="dasar">#0A0B0E</color>
+    <color name="dasar">#000000</color>
     <style name="Tema" parent="android:Theme.Material.NoActionBar">
         <item name="android:windowBackground">@color/dasar</item>
         <item name="android:statusBarColor">@android:color/transparent</item>
