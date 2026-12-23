@@ -66,7 +66,7 @@ class Mesin(private val resep: Resep, private val kuat: Float) {
         pasang(0, masuk); pasang(1, kecil.t); pasang(2, if (halus) a.t else kecil.t); pasang(3, k1.t); pasang(4, l2.t); pasang(5, lut)
         for ((i, n) in listOf("t", "kecil", "pandu", "kilau", "kilauLebar", "lut").withIndex()) GLES30.glUniform1i(GLES30.glGetUniformLocation(p, n), i)
         val m = resep.situasi; val n = max(.006, m.noise / 255 * 2.5).toFloat()
-        v2(p, "px", 1f / w, 1f / h); f(p, "n", n); f(p, "lokal", if (halus) (.24 + .24 * m.kabut).toFloat() else 0f); f(p, "waktu", (detik * 60).toInt() % 997 * 1f); f(p, "kuat", kuat)
+        v2(p, "px", 1f / w, 1f / h); f(p, "n", n); f(p, "lokal", if (halus) (.075 + .255 * m.kabut).toFloat() else 0f); f(p, "waktu", (detik * 60).toInt() % 997 * 1f); f(p, "kuat", kuat)
         segitiga()
         for (i in 5 downTo 0) pasang(i, 0)
         GLES30.glBindVertexArray(vaoLama[0]); periksa("gambar")
@@ -112,23 +112,7 @@ class Mesin(private val resep: Resep, private val kuat: Float) {
         }
 
         /** Menjalankan mesin pada satu gambar (foto dan pratinjau), di luar jalur video. */
-        fun gambar(src: Bitmap, resep: Resep, kuat: Float): Bitmap {
-            val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY); val ver = IntArray(2); check(EGL14.eglInitialize(d, ver, 0, ver, 1)) { "GPU tidak siap" }
-            val cfg = arrayOfNulls<EGLConfig>(1); val n = IntArray(1)
-            EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_SURFACE_TYPE, EGL14.EGL_PBUFFER_BIT, EGL14.EGL_NONE), 0, cfg, 0, 1, n, 0)
-            val c = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0)
-            val s = EGL14.eglCreatePbufferSurface(d, cfg[0], intArrayOf(EGL14.EGL_WIDTH, 1, EGL14.EGL_HEIGHT, 1, EGL14.EGL_NONE), 0)
-            check(EGL14.eglMakeCurrent(d, s, s, c)) { "HP ini tidak mendukung OpenGL ES 3" }
-            try {
-                val w = src.width; val h = src.height; val t = tekstur(0, 0); GLUtils.texImage2D(GLES30.GL_TEXTURE_2D, 0, src, 0); val o = tekstur(w, h); val f = IntArray(1); GLES30.glGenFramebuffers(1, f, 0)
-                GLES30.glBindFramebuffer(GLES30.GL_FRAMEBUFFER, f[0]); GLES30.glFramebufferTexture2D(GLES30.GL_FRAMEBUFFER, GLES30.GL_COLOR_ATTACHMENT0, GLES30.GL_TEXTURE_2D, o, 0); GLES30.glViewport(0, 0, w, h)
-                val m = Mesin(resep, kuat); m.siap(w, h); m.gambar(t, 0f)
-                val buf = ByteBuffer.allocateDirect(w * h * 4).order(ByteOrder.nativeOrder()); GLES30.glReadPixels(0, 0, w, h, GLES30.GL_RGBA, GLES30.GL_UNSIGNED_BYTE, buf); periksa("baca"); m.bebas()
-                return Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply { copyPixelsFromBuffer(buf) }
-            } finally {
-                EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(d, s); EGL14.eglDestroyContext(d, c); EGL14.eglReleaseThread()
-            }
-        }
+        fun gambar(src: Bitmap, resep: Resep, kuat: Float): Bitmap = Alat.potret(src, src.width, src.height) { t -> val m = Mesin(resep, kuat); m.siap(src.width, src.height); m.gambar(t, 0f); m.bebas() }
 
         private const val VERT = "#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));u=p;gl_Position=vec4(p*2.-1.,0.,1.);}"
         private const val HEAD = "#version 300 es\nprecision highp float;in vec2 u;out vec4 o;uniform sampler2D t;const vec3 Y=vec3(.299,.587,.114);\n"
@@ -145,10 +129,10 @@ void main(){vec4 m=texture(t,u);vec3 c=m.rgb;float y=dot(c,Y);
  vec3 k=texture(kecil,u).rgb;vec3 ca=c-y,cb=k-dot(k,Y);vec3 dc=abs(ca-cb);float w=clamp((9.-255.*max(dc.r,max(dc.g,dc.b)))/5.,0.,1.);
  float g=y*.25;g+=.125*(dot(texture(t,u+vec2(px.x,0.)).rgb,Y)+dot(texture(t,u-vec2(px.x,0.)).rgb,Y)+dot(texture(t,u+vec2(0.,px.y)).rgb,Y)+dot(texture(t,u-vec2(0.,px.y)).rgb,Y));
  g+=.0625*(dot(texture(t,u+px).rgb,Y)+dot(texture(t,u-px).rgb,Y)+dot(texture(t,u+vec2(px.x,-px.y)).rgb,Y)+dot(texture(t,u+vec2(-px.x,px.y)).rgb,Y));
- vec2 ab=texture(pandu,u).xy;float d=g-(ab.x*y+ab.y);float tambah=lokal*clamp(d*smoothstep(n,n*4.5,abs(d)),-.09,.09);
+ vec2 ab=texture(pandu,u).xy;float d=g-(ab.x*y+ab.y);float tambah=lokal*clamp(d*smoothstep(n,n*4.5,abs(d)),-.05,.05);
  vec3 x=clamp(y+tambah+mix(ca,cb,w),0.,1.);x=warna(x);
- vec3 b=(texture(kilau,u).rgb+.6*texture(kilauLebar,u).rgb)*.132;x=1.-(1.-x)*(1.-min(b,.6));
- float r=length((u-vec2(.5,.52))/.75);x*=1.-.17*pow(clamp((r-.45)/.65,0.,1.),1.5);
+ vec3 b=(texture(kilau,u).rgb+.6*texture(kilauLebar,u).rgb)*.055;x=1.-(1.-x)*(1.-min(b,.6));
+ float r=length((u-vec2(.5,.52))/.75);x*=1.-.05*pow(clamp((r-.45)/.65,0.,1.),1.5);
  vec2 q=gl_FragCoord.xy+waktu*vec2(5.33,7.77);x+=(acak(q)+acak(q+17.1)-1.)*(1.7/255.);
  o=vec4(clamp(mix(c,x,kuat),0.,1.),m.a);}"""
     }

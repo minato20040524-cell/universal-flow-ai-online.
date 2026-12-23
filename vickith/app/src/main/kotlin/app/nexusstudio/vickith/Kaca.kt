@@ -21,60 +21,89 @@ val Geist = FontFamily(Font(R.font.geist_light, FontWeight.Light), Font(R.font.g
 /** Cahaya bersama semua panel: berjalan pelan dan mengikuti kemiringan HP. */
 object Cahaya {
     var fase by mutableFloatStateOf(.18f); @Volatile var miringX = 0f; @Volatile var miringY = 0f
+    /** Seberapa keras HP baru saja digoyang, 0..1. */
+    @Volatile var guncang = 0f
 }
 
-/** Tempat kamera memandang lubang hitam. Tiap layar punya sudutnya sendiri dan kamera terbang di antaranya. */
+/** Kamera yang memandang lukisan latar. Tiap layar punya sudutnya sendiri dan kamera meluncur di antaranya. */
 object Langit {
-    @Volatile var x = 0f; @Volatile var y = 0f; @Volatile var jauh = 9f; @Volatile var redup = 1f; @Volatile var jam = 0f; @Volatile var gulung = 0f; @Volatile var lebar = 1f
-    /** 0 = pembuka, 1 = santai, 2 = HP sedang mengolah video, 3 = istirahat. */
-    @Volatile var hemat = 0
-    /** Gambar pertama sudah keluar dari GPU (atau GPU-nya tidak bisa); film pembuka baru mulai sesudah itu. */
+    /** Geser mendatar, geser tegak, zoom, redup. */
+    private val kini = floatArrayOf(0f, 0f, 1f, 1f); @Volatile var gulung = 0f; private var lebar = 1f
+    /** 1 = santai, 2 = HP sedang mengolah video, 3 = istirahat. */
+    @Volatile var hemat = 1
+    /** Gambar pertama sudah keluar dari GPU (atau GPU-nya tidak bisa); film perpindahan menunggu ini. */
     @Volatile var siap = false
-    /** Waktu detak layar saat keadaan terakhir dihitung. */
-    @Volatile var nanos = 0L
-    var logo = floatArrayOf(-.449f, .975f, .117f); var nama = floatArrayOf(-.296f, .975f, .235f, .038f)
+    @Volatile private var nanos = 0L; @Volatile private var jam = 0f; @Volatile private var angin = 0f
+    /** Permata kerja di layar proses, dan tempatnya di layar (piksel). */
+    @Volatile var tungku: Tungku? = null; @Volatile var wadah: Rect = Rect.Zero; @Volatile private var muncul = 0f; @Volatile private var penuh = 0f; @Volatile var maju = 0f
     fun sudut(l: Kerja.Layar) = when (l) {
-        is Kerja.Layar.Dasbor -> floatArrayOf(.08f, .42f + gulung / lebar, 25f, .95f)
-        is Kerja.Layar.Memuat -> floatArrayOf(0f, .16f, 17f, 1f)
-        is Kerja.Layar.Atur -> floatArrayOf(.30f, .92f, 24f, .42f)
-        is Kerja.Layar.Proses -> floatArrayOf(0f, .56f, 25f, .9f)
-        is Kerja.Layar.Selesai -> floatArrayOf(.12f, .66f, 26f, .60f)
+        is Kerja.Layar.Dasbor -> floatArrayOf(0f, -.02f, 1f, 1f)
+        is Kerja.Layar.Memuat -> floatArrayOf(0f, .03f, 1.24f, 1f)
+        is Kerja.Layar.Atur -> floatArrayOf(.05f, .10f, 1.16f, .46f)
+        is Kerja.Layar.Proses -> floatArrayOf(0f, .30f, 1.10f, .50f)
+        is Kerja.Layar.Selesai -> floatArrayOf(-.04f, .12f, 1.12f, .60f)
     }
-    fun maju(g: Panggung, d: Float, l: Kerja.Layar) {
-        val s = sudut(l); lebar = max(1f, g.ukuran.width)
-        if (g.aktif) { x = s[0]; y = s[1]; jauh = s[2]; redup = s[3] }
-        else { val k = 1 - exp(-d * 3.2f); x += (s[0] - x) * k; y += (s[1] - y) * (if (l is Kerja.Layar.Dasbor && abs(s[1] - y) < .25f) 1 - exp(-d * 18) else k); jauh += (s[2] - jauh) * k; redup += (s[3] - redup) * k }
+    fun maju(d: Float, l: Kerja.Layar, lebarLayar: Float) {
+        lebar = max(1f, lebarLayar); val s = sudut(l); val k = 1 - exp(-d * 3.2f); for (i in 0..3) kini[i] += (s[i] - kini[i]) * k
+        val p = l is Kerja.Layar.Proses; muncul = (muncul + (if (p) d / .7f else -d / .3f)).coerceIn(0f, 1f); if (!p && muncul == 0f) { tungku = null; penuh = 0f }
+        tungku?.let { t -> t.langkah(d, if (p) maju else 1f); Intip.gambar?.let { g -> t.hasil = g }; if (t.terpasang == Tungku.JUMLAH) penuh = min(1f, penuh + d / .4f) }
     }
-    /** Seluruh keadaan dunia untuk satu gambar. */
-    fun saat(s: Dunia.Saat, g: Panggung, ns: Long = 0, coba: Float? = null) {
-        // Waktu dihitung untuk detak layar yang sedang digambar, jadi 3D dan panel bergerak dalam langkah yang sama.
-        val d = if (ns == 0L || nanos == 0L) 0f else ((ns - nanos) / 1e9f).coerceIn(0f, .034f); val t = coba ?: if (g.aktif) (if (g.berjalan) g.t + d else g.t) else Panggung.AKHIR
-        Dunia.isi(s, t, coba ?: if (g.aktif) g.jam + d else (jam + d).coerceAtLeast(Panggung.AKHIR), logo, nama, floatArrayOf(x, y, jauh, redup), Panggung.halus(t, 4.95f, 7.6f), Cahaya.miringX, Cahaya.miringY)
+    fun waktu(d: Float, ns: Long) { jam += d; angin += d * (1f + 7f * Cahaya.guncang); nanos = ns }
+    /** Seluruh keadaan latar untuk satu gambar. Dihitung untuk detak layar yang sedang digambar, jadi latar dan panel bergerak dalam langkah yang sama. */
+    fun saat(s: Saat, ns: Long, w: Int, h: Int) {
+        val d = if (nanos == 0L) 0f else ((ns - nanos) / 1e9f).coerceIn(0f, .034f); val e = muncul * muncul * (3 - 2 * muncul)
+        s.bingkai[0] = kini[0] + .006f * sin(jam * .23f); s.bingkai[1] = kini[1] - gulung / lebar * .16f + .008f * sin(jam * .31f); s.bingkai[2] = kini[2] * (1 + .012f * sin(jam * .19f)); s.redup = kini[3]
+        s.jam = jam + d; s.angin = angin + d; s.guncang = Cahaya.guncang; s.miring[0] = Cahaya.miringX * .085f; s.miring[1] = Cahaya.miringY * .085f; s.opasitas = Selera.opasitas; s.terang = Selera.cahaya
+        s.tungku = tungku; s.muncul = e; s.maju = maju; s.penuh = penuh; val t = tungku ?: return; val r = wadah; if (r.width < 8 || r.height < 8) { s.kotak[2] = 0f; return }
+        // Bingkai hasil di bawah, permatanya melayang di depan tepi atasnya.
+        val rapat = w / 400f; val z = min(r.width * .36f, r.height * .26f); val rasio = t.asli.width / t.asli.height.toFloat(); val ruang = r.height - z * .92f - 10 * rapat; val lb = min(r.width - 44 * rapat, ruang * rasio); val tg = lb / rasio
+        val atas = r.top + z * .92f + (ruang - tg) * .45f; s.kotak[0] = r.center.x - lb / 2; s.kotak[1] = atas + 26 * rapat * (1 - e); s.kotak[2] = lb; s.kotak[3] = tg
+        s.permata[0] = r.center.x + Cahaya.miringX * 26 * rapat; s.permata[1] = atas - z * .20f + sin(jam * 1.1f) * 4 * rapat + Cahaya.miringY * 18 * rapat; s.permata[2] = z; s.permata[3] = 7 * rapat
     }
 }
 
-/** Menjalankan cahaya dan langit. Beristirahat setelah 10 menit tanpa sentuhan supaya baterai awet; hitungannya mulai lagi setiap aplikasi tampil. */
+/** Menjalankan cahaya, kemiringan, dan latar. Beristirahat setelah 10 menit tanpa sentuhan supaya baterai awet; hitungannya mulai lagi setiap aplikasi tampil. */
 @Composable
-fun Denyut(g: Panggung, diam: Boolean, sentuh: () -> Long) {
-    val c = LocalContext.current; val l = Kerja.layar
-    DisposableEffect(diam) {
-        val sm = c.getSystemService(Context.SENSOR_SERVICE) as? SensorManager; val s = sm?.getDefaultSensor(Sensor.TYPE_GRAVITY)
-        val d = object : SensorEventListener { override fun onAccuracyChanged(s: Sensor?, a: Int) {}; override fun onSensorChanged(e: SensorEvent) { Cahaya.miringX += (e.values[0] / 9.8f - Cahaya.miringX) * .12f; Cahaya.miringY += (e.values[1] / 9.8f - .7f - Cahaya.miringY) * .12f } }
-        if (s != null && !diam) sm.registerListener(d, s, SensorManager.SENSOR_DELAY_UI); onDispose { sm?.unregisterListener(d) }
+fun Denyut(diam: Boolean, lebar: () -> Float, sentuh: () -> Long) {
+    val c = LocalContext.current; val l = Kerja.layar; val ikut = Selera.ikut
+    DisposableEffect(diam, ikut) {
+        val sm = c.getSystemService(Context.SENSOR_SERVICE) as? SensorManager; val gyro = sm?.getDefaultSensor(Sensor.TYPE_GYROSCOPE); val berat = if (gyro == null) sm?.getDefaultSensor(Sensor.TYPE_GRAVITY) ?: sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER) else null; val goyang = sm?.getDefaultSensor(Sensor.TYPE_ACCELEROMETER)
+        val d = Kemudi(); if (!diam && ikut) for (s in setOfNotNull(gyro, berat, goyang)) sm?.registerListener(d, s, SensorManager.SENSOR_DELAY_GAME); if (!ikut) { Cahaya.miringX = 0f; Cahaya.miringY = 0f; Cahaya.guncang = 0f }
+        onDispose { sm?.unregisterListener(d) }
     }
-    LaunchedEffect(l, g, diam) {
+    LaunchedEffect(l, diam) {
         val t0 = System.nanoTime(); var lalu = withFrameNanos { it }; var waktu = Cahaya.fase
-        if (diam) { Langit.maju(g, 9f, l); Langit.hemat = 3; return@LaunchedEffect }
+        if (l is Kerja.Layar.Proses && Langit.tungku?.asli !== l.s.contoh) { Langit.maju = 0f; Langit.tungku = Tungku(l.s.contoh!!, l.s.hasil(Kerja.hd)) }
+        if (diam) { Langit.maju(9f, l, lebar()); Langit.hemat = 3; return@LaunchedEffect }
         while (true) withFrameNanos {
-            val d = ((it - lalu) / 1e9f).coerceIn(0f, .05f); lalu = it; Langit.nanos = it
+            val d = ((it - lalu) / 1e9f).coerceIn(0f, .05f); lalu = it
             // Di balik film perpindahan semuanya diam di tempat, lalu lanjut persis dari gambar yang sama.
-            if (Lipat.menutup && Langit.siap && !g.aktif) return@withFrameNanos
-            val lelah = l !is Kerja.Layar.Proses && !g.aktif && System.nanoTime() - max(t0, max(sentuh(), Kerja.bangun)) > 600_000_000_000
-            Langit.hemat = if (g.aktif) 0 else if (lelah) 3 else if (l is Kerja.Layar.Proses) 2 else 1
-            Langit.jam = if (g.aktif) g.jam else Langit.jam + d; Langit.maju(g, d, l)
-            if (!lelah) { waktu += d * .055f; Cahaya.fase = waktu }
+            if (Lipat.menutup && Langit.siap) { Langit.waktu(0f, it); return@withFrameNanos }
+            val lelah = l !is Kerja.Layar.Proses && System.nanoTime() - max(t0, max(sentuh(), Kerja.bangun)) > 600_000_000_000
+            Langit.hemat = if (lelah) 3 else if (l is Kerja.Layar.Proses) 2 else 1
+            if (!lelah) { waktu += d * .055f; Cahaya.fase = waktu; Cahaya.guncang *= exp(-d * 1.9f) }
+            Langit.waktu(if (lelah) 0f else d, it); Langit.maju(d, l, lebar())
         }
     }
+}
+
+/** Menerjemahkan gerakan HP menjadi kemiringan (-1..1) yang selalu kembali ke tengah dengan lembut, dan goyangan menjadi [Cahaya.guncang]. */
+class Kemudi : SensorEventListener {
+    private var x = 0f; private var y = 0f; private var lalu = 0L; private var tx = 0f; private var ty = 0f; private var ada = false; private val pelan = FloatArray(3); private var mula = false; private var beratAda = false
+    override fun onAccuracyChanged(s: Sensor?, a: Int) {}
+    override fun onSensorChanged(e: SensorEvent) { when (e.sensor.type) { Sensor.TYPE_GYROSCOPE -> { ada = true; putar(e.values[0], e.values[1], e.timestamp) }; Sensor.TYPE_GRAVITY -> { beratAda = true; berat(e.values[0], e.values[1]) }; Sensor.TYPE_ACCELEROMETER -> { goyang(e.values[0], e.values[1], e.values[2]); if (!ada && !beratAda) berat(pelan[0], pelan[1]) } } }
+    /** Kecepatan putar (radian per detik) dari giroskop. */
+    fun putar(vx: Float, vy: Float, ns: Long) {
+        val d = if (lalu == 0L) 0f else ((ns - lalu) / 1e9f).coerceIn(0f, .05f); lalu = ns; val pegas = exp(-d * .85f)
+        x = ((x + vy * d * 2.1f) * pegas).coerceIn(-1f, 1f); y = ((y + vx * d * 2.1f) * pegas).coerceIn(-1f, 1f); haluskan(1 - exp(-d * 16f))
+    }
+    /** Tanpa giroskop: arah gravitasi, dengan posisi pegang yang biasa sebagai titik tengahnya. */
+    fun berat(gx: Float, gy: Float) { if (!mula) { mula = true; tx = gx; ty = gy }; tx += (gx - tx) * .008f; ty += (gy - ty) * .008f; x = (-(gx - tx) / 4.2f).coerceIn(-1f, 1f); y = (-(gy - ty) / 4.2f).coerceIn(-1f, 1f); haluskan(.18f) }
+    fun goyang(ax: Float, ay: Float, az: Float) {
+        val a = floatArrayOf(ax, ay, az); if (pelan.all { it == 0f }) a.copyInto(pelan); var s = 0f; for (i in 0..2) { pelan[i] += (a[i] - pelan[i]) * .10f; s += (a[i] - pelan[i]).pow(2) }
+        val k = ((sqrt(s) - 5f) / 13f).coerceIn(0f, 1f); if (k > Cahaya.guncang) Cahaya.guncang += (k - Cahaya.guncang) * .5f
+    }
+    private fun haluskan(k: Float) { Cahaya.miringX += (x - Cahaya.miringX) * k; Cahaya.miringY += (y - Cahaya.miringY) * k }
 }
 
 /** Kaca gelap dengan tepi perak; kilaunya berjalan di tepi atas dan bawah. [isi] kepekatan kaca. */
@@ -104,11 +133,20 @@ fun Modifier.tekan(ya: () -> Unit): Modifier {
 }
 
 /** Pemandangan kecil untuk contoh. Dilukis sekali ke gambar, jadi menggerakkannya hampir tanpa biaya. */
-private object Contoh { val hidup by lazy { lukis(true) }; val pucat by lazy { lukis(false) }
+/** Gambar contoh dilukis sekali di utas belakang; sebelum siap, layar tetap jalan tanpa menunggunya. */
+object Contoh {
+    var hidup by mutableStateOf<ImageBitmap?>(null); private set
+    var pucat by mutableStateOf<ImageBitmap?>(null); private set
+    var kasar by mutableStateOf<ImageBitmap?>(null); private set
+    private var mulai = false
+    fun siapkan() {
+        if (mulai) return; mulai = true
+        kotlin.concurrent.thread(name = "contoh", priority = Thread.NORM_PRIORITY - 1) { val h = lukis(true); val p = lukis(false); val k = android.graphics.Bitmap.createScaledBitmap(h.asAndroidBitmap(), 64, 36, true).asImageBitmap(); hidup = h; pucat = p; kasar = k }
+    }
     private fun lukis(hidup: Boolean): ImageBitmap { val b = ImageBitmap(640, 360); CanvasDrawScope().draw(Density(1f), LayoutDirection.Ltr, androidx.compose.ui.graphics.Canvas(b), Size(640f, 360f)) { lukisPemandangan(hidup) }; return b } }
 fun DrawScope.pemandangan(hidup: Boolean) {
     val r = size.width / size.height; val w = if (r > 640 / 360f) 640 else (360 * r).toInt(); val h = if (r > 640 / 360f) (640 / r).toInt() else 360
-    drawImage(if (hidup) Contoh.hidup else Contoh.pucat, IntOffset((640 - w) / 2, (360 - h) / 2), IntSize(w, h), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
+    drawImage((if (hidup) Contoh.hidup else Contoh.pucat) ?: return, IntOffset((640 - w) / 2, (360 - h) / 2), IntSize(w, h), dstSize = IntSize(size.width.roundToInt(), size.height.roundToInt()), filterQuality = FilterQuality.Medium)
 }
 private fun DrawScope.lukisPemandangan(hidup: Boolean) {
     val w = size.width; val h = size.height; val air = h * .70f
@@ -126,7 +164,7 @@ private fun DrawScope.lukisPemandangan(hidup: Boolean) {
     for ((x, s) in listOf(.035f to 1f, .085f to 1.35f, .135f to .9f, .18f to .7f)) { val y = h * (.82f + x * .35f); val z = h * .20f * s; for (n in 0..3) drawPath(Path().apply { val a = y - z + z * n * .22f; val b = z * (.10f + .055f * n); moveTo(w * x, a); lineTo(w * x + b, a + z * .34f); lineTo(w * x - b, a + z * .34f); close() }, k(0xFF0E0B1D, 0xFF3A3C42)) }
 }
 
-/** Contoh hidup tiap fitur. 0 warna, 1 getaran, 2 ukuran. */
+/** Contoh hidup tiap fitur. 0 warna, 1 getaran, 2 ukuran, 3 HD, 4 gerak 60 fps. */
 @Composable
 fun Peraga(n: Int, m: Modifier) = Canvas(m) {
     val jam = Cahaya.fase / .055f; val w = size.width; val h = size.height; val r = 12.dp.toPx(); val putih = Color(0xFFF2F3F6)
@@ -140,6 +178,15 @@ fun Peraga(n: Int, m: Modifier) = Canvas(m) {
             rotate(goyang(jam + 4f) * 1.8f, Offset(w / 2, h * .34f)) { translate(o.x, o.y) { clipPath(Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, z), CornerRadius(r))) }) { DrawScopeUkuran(z) { pemandangan(true) } }; drawRoundRect(Color.White.copy(alpha = .5f + .5f * (1 - g)), size = z, cornerRadius = CornerRadius(r), style = Stroke(1.4f * density)) } }
             val p = Path(); for (i in 0..60) { val q = i / 60f; val s = jam - (1 - q) * 2.2f; val v = (s * .22f).let { it - floor(it) }; val gg = if (v < .45f) 1f else (1 - (v - .45f) / .16f).coerceIn(0f, 1f); val y = h * .86f + (sin(s * 31f) + .7f * sin(s * 47f + 1f)) * gg * h * .055f; if (i == 0) p.moveTo(0f, y) else p.lineTo(q * w, y) }
             drawPath(p, Brush.horizontalGradient(listOf(Color.Transparent, Color(0xFFFFC9D1), Color.White)), style = Stroke(1.8f * density, cap = StrokeCap.Round, join = StrokeJoin.Round)); drawCircle(Color.White, 3 * density, Offset(w - 3 * density, h * .86f + by * 1.5f)) }
+        3 -> { // kiri kasar, kanan tajam, dengan lensa yang menyapu
+            val bulat = Path().apply { addRoundRect(RoundRect(Rect(Offset.Zero, size), CornerRadius(r))) }; val p = Offset(w * (.5f + .30f * sin(jam * .8f)), h * (.50f + .16f * sin(jam * 1.27f))); val j = h * .36f
+            clipPath(bulat) { Contoh.kasar?.let { drawImage(it, dstSize = IntSize(w.roundToInt(), h.roundToInt()), filterQuality = FilterQuality.Low) }; clipPath(Path().apply { addOval(Rect(p, j)) }) { withTransform({ scale(1.35f, 1.35f, p) }) { pemandangan(true) } } }
+            drawCircle(Brush.sweepGradient(listOf(Color.White, Color(0xFFFFC4CC), Color(0x88FFFFFF), Color.White), p), j, p, style = Stroke(1.8f * density)); drawCircle(Color(0x2EFFC4CC), j + 3 * density, p, style = Stroke(4 * density)) }
+        4 -> { // benda yang sama: sedikit gambar di atas, banyak gambar di bawah
+            fun jalur(y: Float, n: Int, k: Color, tebal: Float) { val f = jam * .42f; val q = floor(f * n) / n; fun x(v: Float) = w * (.5f + .40f * sin(v * 2 * PI.toFloat()))
+                val z = h * .15f; drawLine(Color(0x24FFFFFF), Offset(w * .06f, y), Offset(w * .94f, y), density)
+                for (i in 5 downTo 1) drawCircle(k.copy(alpha = .30f * (1 - i / 6f) * tebal), z, Offset(x(q - i / n.toFloat()), y)); val p = Offset(x(q), y); drawCircle(Brush.radialGradient(listOf(Color.White, k), p - Offset(z * .3f, z * .3f), z * 1.4f), z, p) }
+            jalur(h * .27f, 9, Color(0xFF8D919B), .8f); jalur(h * .73f, 72, Color(0xFFFFC4CC), 1f) }
         else -> { // satu gambar, tiga ukuran, ketajaman tetap
             val u = .5f - .5f * cos(jam * .9f); val e = u * u * (3 - 2 * u); val a = h * 16 / 9f
             for (i in 0..2) { val s = 1f - i * .29f; val z = Size(a * s, h * s); drawRoundRect(Color.White.copy(alpha = .22f), Offset(w - z.width, h - z.height), z, CornerRadius(r * s), style = Stroke(density)) }

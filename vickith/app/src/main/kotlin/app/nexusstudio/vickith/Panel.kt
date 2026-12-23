@@ -25,7 +25,7 @@ import kotlin.math.*
 internal val Teks = Color(0xFFF4F4F6); internal val Redup = Color(0xFFB4B5BA); internal val Mawar = Color(0xFFE3BBC4)
 
 /** Ikon garis tipis buatan sendiri, satu gaya untuk semua panel. */
-enum class Ikon { VIDEO, FOTO, KIRIM, BINGKAI, PUTAR, PENUH, CENTANG, HP, TUKAR, UNDUH }
+enum class Ikon { VIDEO, FOTO, KIRIM, BINGKAI, PUTAR, PENUH, CENTANG, HP, TUKAR, UNDUH, LATAR }
 
 @Composable
 fun Gambar(i: Ikon, z: Dp = 20.dp, warna: Color = Teks) = Canvas(Modifier.size(z)) { ikon(i, warna) }
@@ -44,6 +44,7 @@ fun DrawScope.ikon(i: Ikon, c: Color) {
         Ikon.CENTANG -> garis(5f, 12.5f, 10f, 17f, 19f, 7.5f)
         Ikon.UNDUH -> { garis(12f, 3.5f, 12f, 15f); garis(7f, 10.5f, 12f, 15.5f, 17f, 10.5f); garis(4.5f, 20f, 19.5f, 20f) }
         Ikon.TUKAR -> { garis(4f, 8.5f, 19.5f, 8.5f); garis(15.5f, 4.5f, 19.5f, 8.5f, 15.5f, 12.5f); garis(20f, 16.5f, 4.5f, 16.5f); garis(8.5f, 12.5f, 4.5f, 16.5f, 8.5f, 20.5f) }
+        Ikon.LATAR -> { garis(7f, 4f, 17f, 4f, 21.5f, 9.5f, 12f, 20.5f, 2.5f, 9.5f, isi = false); garis(12f, 20.5f, 8f, 9.5f, 12f, 4f, 16f, 9.5f, 12f, 20.5f); garis(2.5f, 9.5f, 21.5f, 9.5f); garis(2.5f, 9.5f, 7f, 4f) }
         Ikon.HP -> { kotak(6.5f, 2.5f, 11f, 19f, 3f); garis(10.5f, 18.3f, 13.5f, 18.3f) }
     }
 }
@@ -51,8 +52,8 @@ fun DrawScope.ikon(i: Ikon, c: Color) {
 fun Tujuan.ikon() = when (this) { Tujuan.PENUH -> Ikon.PENUH; Tujuan.WHATSAPP -> Ikon.KIRIM; Tujuan.FACEBOOK -> Ikon.BINGKAI; Tujuan.YOUTUBE -> Ikon.PUTAR }
 
 /** Perkiraan ukuran hasil dari bitrate yang benar-benar dipakai mesin. */
-fun Tujuan.kira(s: Sumber): Long {
-    val k = if (sisi > 0) min(1f, sisi / min(s.w, s.h).toFloat()) else 1f; val b = ((bitrate((s.w * k).toInt(), (s.h * k).toInt(), s.fps) + 128_000L) * (s.durasiUs / 1e6) / 8).toLong(); return if (batas > 0) min(b, batas) else b
+fun Tujuan.kira(s: Sumber, hd: Boolean, gerak: Boolean): Long {
+    val r = Rencana.buat(s, hd, gerak, this); val b = ((bitrate(r.w, r.h, r.fps.toFloat()) + 128_000L) * (s.durasiUs / 1e6) / 8).toLong(); return if (batas > 0) min(b, batas) else b
 }
 
 fun ukuran(b: Long): String = if (b <= 0) "-" else if (b >= 100_000_000) "${b / 1_000_000} MB" else String.format(Locale.forLanguageTag("id"), "%.1f MB", b / 1e6)

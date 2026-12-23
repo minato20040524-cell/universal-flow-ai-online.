@@ -11,14 +11,18 @@ import java.io.File
 import kotlin.math.*
 
 class Sumber(val uri: Uri, val video: Boolean, val w: Int, val h: Int, val durasiUs: Long, val fps: Float, val bait: Long, val dariVelkith: Boolean) {
-    var contoh: Bitmap? = null; var hasilContoh: Bitmap? = null; var resep: Resep? = null
+    var contoh: Bitmap? = null; var resep: Resep? = null
+    /** Pratinjau: hanya HD, hanya warna, lalu keduanya. */
+    var tajam: Bitmap? = null; var berwarna: Bitmap? = null; var lengkap: Bitmap? = null
+    fun dasar(hd: Boolean) = (if (hd) tajam else contoh) ?: contoh!!
+    fun hasil(hd: Boolean) = (if (hd) lengkap else berwarna) ?: contoh!!
 }
 
 enum class Tujuan(val nama: String, val ket: String, val sisi: Int, val batas: Long, val bitrate: (Int, Int, Float) -> Int) {
-    PENUH("Kualitas penuh", "Ukuran asli, detail terjaga", 0, 0, { w, h, f -> (w * h * f * .20).toInt().coerceIn(4_000_000, 60_000_000) }),
-    WHATSAPP("WhatsApp", "720p, paling besar 16 MB", 720, 16_000_000, { w, h, f -> (w * h * f * .13).toInt().coerceIn(1_500_000, 4_000_000) }),
-    FACEBOOK("FB / IG / TikTok", "1080p, siap unggah", 1080, 0, { w, h, f -> (w * h * f * .16).toInt().coerceIn(4_000_000, 14_000_000) }),
-    YOUTUBE("YouTube", "Ukuran asli, bitrate tinggi", 0, 0, { w, h, f -> (w * h * f * .24).toInt().coerceIn(8_000_000, 68_000_000) }),
+    PENUH("Kualitas penuh", "Paling tajam yang bisa", 0, 0, { w, h, f -> (w * h * f * .20).toInt().coerceIn(4_000_000, 60_000_000) }),
+    WHATSAPP("WhatsApp", "720p, paling besar 16 MB", 720, 16_000_000, { w, h, f -> (w * h * f * .13).toInt().coerceIn(1_500_000, 5_000_000) }),
+    FACEBOOK("FB / IG / TikTok", "1080p, siap unggah", 1080, 0, { w, h, f -> (w * h * f * .16).toInt().coerceIn(4_000_000, 18_000_000) }),
+    YOUTUBE("YouTube", "Sampai 1440p, bitrate tinggi", 0, 0, { w, h, f -> (w * h * f * .24).toInt().coerceIn(8_000_000, 68_000_000) }),
 }
 
 object Media {

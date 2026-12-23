@@ -17,7 +17,7 @@ object Kerja {
     var mulaiPada = 0L
     /** Saat aplikasi terakhir tampil di depan. */
     @Volatile var bangun = 0L
-    var warna by mutableStateOf(true); var kuat by mutableFloatStateOf(1f); var stabil by mutableStateOf(true); var tujuan by mutableStateOf(Tujuan.PENUH)
+    var warna by mutableStateOf(true); var kuat by mutableFloatStateOf(1f); var stabil by mutableStateOf(true); var hd by mutableStateOf(true); var gerak by mutableStateOf(true); var tujuan by mutableStateOf(Tujuan.PENUH)
     private val lingkup = CoroutineScope(SupervisorJob() + Dispatchers.Main); private var tugas: Job? = null
 
     fun buka(c: Context, uri: Uri, dariVelkith: Boolean) {
@@ -25,21 +25,21 @@ object Kerja {
         tugas?.cancel(); galat = null; layar = Layar.Memuat
         tugas = lingkup.launch {
             try {
-                val s = withContext(Dispatchers.Default) { Media.baca(c, uri, dariVelkith).also { it.hasilContoh = Mesin.gambar(it.contoh!!, it.resep!!, 1f) } }
+                val s = withContext(Dispatchers.Default) { Media.baca(c, uri, dariVelkith).also { Olah.pratinjau(c, it) } }
                 layar = Layar.Atur(s)
             } catch (e: CancellationException) { throw e } catch (e: Exception) { layar = Layar.Dasbor; galat = "File tidak bisa dibuka: ${e.message ?: "format tidak dikenal"}" }
         }
     }
 
     fun mulai(c: Context, s: Sumber) {
-        val p = Pilihan(warna, kuat, stabil && s.video, tujuan); maju = 0f; mulaiPada = System.nanoTime(); tahap = "Menyiapkan"; galat = null; layar = Layar.Proses(s)
+        val p = Pilihan(warna, kuat, stabil && s.video, hd, gerak && s.video, tujuan); maju = 0f; Intip.mulai(); Intip.nyala = s.video; mulaiPada = System.nanoTime(); tahap = "Menyiapkan"; galat = null; layar = Layar.Proses(s)
         val i = Intent(c, LayananOlah::class.java); runCatching { if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i) else c.startService(i) }
         tugas = lingkup.launch {
             try {
                 val h = Olah.jalan(c, s, p) { t, m -> tahap = t; maju = m }
                 val u = withContext(Dispatchers.IO) { runCatching { Media.simpan(c, h.file, h.video) }.getOrNull() }
                 layar = Layar.Selesai(s, h, u)
-            } catch (e: CancellationException) { layar = Layar.Atur(s); throw e } catch (e: Exception) { android.util.Log.e("Vickith", "olah", e); layar = Layar.Atur(s); galat = "Proses gagal: ${e.message ?: e.javaClass.simpleName}" } finally { c.stopService(i) }
+            } catch (e: CancellationException) { layar = Layar.Atur(s); throw e } catch (e: Exception) { android.util.Log.e("Vickith", "olah", e); layar = Layar.Atur(s); galat = "Proses gagal: ${e.message ?: e.javaClass.simpleName}" } finally { Intip.nyala = false; c.stopService(i) }
         }
     }
     fun batal() { tugas?.cancel() }

@@ -75,10 +75,13 @@ object Cerdas {
     }
 
     private fun nada(L: Double, m: Situasi, kuat: Double): Double {
-        val lo = (m.hitam - .06).coerceIn(0.0, .14) * .7
-        val hi = m.putih + (max(.965, m.putih) - m.putih) * .65
+        var lo = (m.hitam - .06).coerceIn(0.0, .14) * .7
+        var hi = m.putih + (max(.965, m.putih) - m.putih) * .65
+        // Kontras video yang sudah sehat hampir tidak disentuh; hanya kabut yang boleh ditarik jauh.
+        val ruang = lo + 1 - hi; val boleh = 1 - 1 / (1.025 + .30 * m.kabut)
+        if (ruang > boleh) { val f = boleh / ruang; lo *= f; hi = 1 - (1 - hi) * f }
         var x = ((L - lo) / (hi - lo)).coerceIn(0.0, 1.02).pow(1 - .22 * m.gelap)
-        val k = kuat * (.075 + .05 * m.kabut) * (1 - .4 * m.gelap)
+        val k = kuat * (.016 + .076 * m.kabut) * (1 - .4 * m.gelap)
         val piv = ((m.tengah - lo) / (hi - lo)).coerceIn(.4, .68)
         x += k * if (x < piv) -sin(PI * (x / piv).coerceIn(0.0, 1.0).pow(1.35)) * .42 else sin(PI * ((x - piv) / (1 - piv)).coerceIn(0.0, 1.0)) * .75
         return x.coerceIn(0.0, 1.0)
@@ -101,7 +104,7 @@ object Cerdas {
             val c = hypot(a, b); val h = (Math.toDegrees(atan2(b, a)) + 360) % 360
             val kc = (c - .075) / .05
             val skin = if (m.orang) hd(h, 55.0, 20.0) * exp(-kc * kc) * ss(L, .35, .5) else 0.0
-            val s = kuat * (.16 + .62 * m.pucat)
+            val s = kuat * (.12 + .50 * m.pucat)
             var up = 1 + s * ss(c, .004, .028) * (1 - c / .23).coerceIn(0.0, 1.0).pow(.8) * (1 - .65 * skin)
             up *= (1 + .16 * kuat * hd(h, 240.0, 38.0) * ss(c, .01, .04) * (1 - ss(c, .13, .2))) * (1 + .12 * kuat * hd(h, 42.0, 22.0) * (1 - skin) * (1 - ss(c, .12, .19)))
             x -= .028 * kuat * hd(h, 240.0, 38.0) * ss(c, .012, .05) * ss(x, .45, .8)
