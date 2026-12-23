@@ -19,6 +19,11 @@ class SaklarTest {
         assertEquals(layar, Kerja.layar); return Kerja.portal - awal
     }
 
+    @Test fun tanpaVelkithKePlayStore() {
+        val a = Robolectric.buildActivity(MainActivity::class.java).get(); toko(a)
+        assertEquals("market://details?id=app.nexusstudio.nexus_studio", org.robolectric.Shadows.shadowOf(a).nextStartedActivity.dataString)
+    }
+
     @Test fun portalHanyaDariVelkithDanDiDasbor() {
         val saklar = Intent().putExtra("dari_velkith", true)
         assertEquals(1, kirim(saklar, Kerja.Layar.Dasbor))

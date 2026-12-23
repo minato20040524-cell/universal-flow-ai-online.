@@ -1,6 +1,17 @@
 --- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt
 +++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt
-@@ -12,7 +12,7 @@
+@@ -1,8 +1,10 @@
+ package app.nexusstudio.nexus_studio
+ 
+ import android.app.Activity
++import android.content.ActivityNotFoundException
+ import android.content.ClipData
+ import android.content.Intent
++import android.net.Uri
+ import android.system.Os
+ import androidx.core.content.FileProvider
+ import io.flutter.plugin.common.BinaryMessenger
+@@ -12,7 +14,7 @@
  /// Its own class, so it does not clash with the provider of share_plus.
  class VickithProvider : FileProvider()
  
@@ -9,7 +20,7 @@
  class VickithChannel(private val activity: Activity, messenger: BinaryMessenger) {
      private companion object {
          const val APP = "app.nexusstudio.vickith"
-@@ -27,31 +27,39 @@
+@@ -27,31 +29,51 @@
                      Thread {
                          try {
                              val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.vickith", hand(File(path!!)))
@@ -43,6 +54,18 @@
 +                    val there = activity.packageManager.getLaunchIntentForPackage(APP)?.component
 +                    if (there == null) result.error("not_installed", "Vickith belum terpasang", null)
 +                    else travel(Intent().setComponent(there).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), result)
++                }
++                // Not on this phone yet: its page in the Play Store.
++                "store" -> {
++                    val shown = listOf("market://details?id=$APP", "https://play.google.com/store/apps/details?id=$APP").any {
++                        try {
++                            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
++                            true
++                        } catch (_: ActivityNotFoundException) {
++                            false
++                        }
++                    }
++                    if (shown) result.success(true) else result.error("no_store", "Play Store tidak ada di HP ini", null)
 +                }
                  else -> result.notImplemented()
              }
@@ -82,9 +105,77 @@
            const SizedBox(height: 18),
            if (wide)
              Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+--- a/apps/nexus_studio/lib/widgets/vickith_panel.dart
++++ b/apps/nexus_studio/lib/widgets/vickith_panel.dart
+@@ -14,7 +14,7 @@
+   State<VickithPanel> createState() => _VickithPanelState();
+ }
+ 
+-class _VickithPanelState extends State<VickithPanel> {
++class _VickithPanelState extends State<VickithPanel> with WidgetsBindingObserver {
+   static const _channel = MethodChannel('nexus/vickith');
+   bool? _installed;
+   bool _sending = false;
+@@ -22,9 +22,32 @@
+   @override
+   void initState() {
+     super.initState();
+-    _channel.invokeMethod<bool>('installed').then((v) {
+-      if (mounted) setState(() => _installed = v ?? false);
+-    }, onError: (_) {});
++    WidgetsBinding.instance.addObserver(this);
++    _look();
++  }
++
++  @override
++  void dispose() {
++    WidgetsBinding.instance.removeObserver(this);
++    super.dispose();
++  }
++
++  /// It may have been installed meanwhile.
++  @override
++  void didChangeAppLifecycleState(AppLifecycleState state) {
++    if (state == AppLifecycleState.resumed) _look();
++  }
++
++  void _look() => _channel.invokeMethod<bool>('installed').then((v) {
++        if (mounted) setState(() => _installed = v ?? false);
++      }, onError: (_) {});
++
++  Future<void> _store() async {
++    try {
++      await _channel.invokeMethod<bool>('store');
++    } on PlatformException catch (e) {
++      if (mounted) toast(context, tr('Play Store tidak bisa dibuka: {0}', [e.message ?? e.code]), error: true);
++    }
+   }
+ 
+   Future<void> _open() async {
+@@ -57,8 +80,10 @@
+           installed ? 'Warna mewah, getaran diredam, dan ukuran pas untuk WhatsApp.' : 'Aplikasi pendamping Velkith belum terpasang di HP ini.',
+           style: const TextStyle(color: Color(0xFFB4B5BA), fontSize: 13),
+         ),
+-        if (installed) ...[
+-          const SizedBox(height: 12),
++        const SizedBox(height: 12),
++        if (!installed)
++          GlassButton(label: 'Pasang Vickith', icon: Icons.download_rounded, style: GlassButtonStyle.primary, expand: true, onPressed: _store)
++        else
+           GlassButton(
+             label: _sending ? 'Membuka…' : 'Buka di Vickith',
+             icon: Icons.auto_awesome,
+@@ -66,7 +91,6 @@
+             expand: true,
+             onPressed: _sending ? null : _open,
+           ),
+-        ],
+       ]),
+     );
+   }
 --- a/apps/nexus_studio/lib/widgets/vickith_switch.dart
 +++ b/apps/nexus_studio/lib/widgets/vickith_switch.dart
-@@ -0,0 +1,196 @@
+@@ -0,0 +1,199 @@
 +import 'dart:ui' as ui;
 +
 +import 'package:flutter/services.dart';
@@ -140,8 +231,11 @@
 +  Future<void> _go() async {
 +    if (_going) return;
 +    if (_installed != true) {
-+      setState(() => _held = null);
-+      toast(context, 'Vickith belum terpasang di HP ini', error: true);
++      try {
++        await _channel.invokeMethod<bool>('store');
++      } on PlatformException catch (e) {
++        if (mounted) toast(context, tr('Play Store tidak bisa dibuka: {0}', [e.message ?? e.code]), error: true);
++      }
 +      return;
 +    }
 +    HapticFeedback.mediumImpact();
@@ -179,7 +273,7 @@
 +      padding: const EdgeInsets.only(top: 16),
 +      child: Semantics(
 +        button: true,
-+        label: tr(installed ? 'Pindah ke Vickith' : 'Vickith belum terpasang di HP ini'),
++        label: tr(installed ? 'Pindah ke Vickith' : 'Pasang Vickith dari Play Store'),
 +        excludeSemantics: true,
 +        onTap: _go,
 +        child: LayoutBuilder(
@@ -208,7 +302,7 @@
 +                ),
 +                Row(children: [
 +                  Expanded(child: _Side(mark: const NexusMark(size: 22), name: appName, note: 'Edit video', lit: at < .5)),
-+                  Expanded(child: _Side(mark: const VickithMark(width: 34), name: 'Vickith', note: installed ? 'Percantik video' : 'Belum terpasang', lit: at >= .5)),
++                  Expanded(child: _Side(mark: const VickithMark(width: 34), name: 'Vickith', note: installed ? 'Percantik video' : 'Ketuk untuk pasang', lit: at >= .5)),
 +                ]),
 +              ]),
 +            ),
@@ -283,7 +377,7 @@
 +}
 --- a/apps/nexus_studio/test/vickith_switch_test.dart
 +++ b/apps/nexus_studio/test/vickith_switch_test.dart
-@@ -0,0 +1,110 @@
+@@ -0,0 +1,136 @@
 +// The switch to Vickith on the home page. Screenshots with
 +// --dart-define=AUDIT_OUT=<dir>.
 +import 'dart:io';
@@ -294,6 +388,7 @@
 +import 'package:flutter_test/flutter_test.dart';
 +import 'package:material_ui/material_ui.dart';
 +import 'package:nexus_studio/ui/theme.dart';
++import 'package:nexus_studio/widgets/vickith_panel.dart';
 +import 'package:nexus_studio/widgets/vickith_switch.dart';
 +
 +const _out = String.fromEnvironment('AUDIT_OUT');
@@ -368,15 +463,40 @@
 +    expect((launches(), knob(t)), (1, 1));
 +  });
 +
-+  testWidgets('without Vickith it says so', (t) async {
++  testWidgets('without Vickith it leads to the Play Store', (t) async {
 +    installed = false;
 +    await show(t);
 +    await shot(t, 'switch_2');
 +    await t.tap(find.text('Vickith'));
 +    await t.pump(const Duration(milliseconds: 400));
-+    expect(find.text('Vickith belum terpasang di HP ini'), findsOneWidget);
-+    expect(launches(), 0);
++    expect(calls, ['installed', 'store']);
++    // Installed there: the switch works at once on coming back.
++    installed = true;
++    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
++      t.binding.handleAppLifecycleStateChanged(s);
++    }
++    await t.pumpAndSettle();
++    await t.tap(find.text('Vickith'));
++    await t.pumpAndSettle();
++    expect(launches(), 1);
 +    await t.pumpAndSettle(const Duration(seconds: 1));
++  });
++
++  testWidgets('the panel after an export leads there too, then opens', (t) async {
++    installed = false;
++    await t.pumpWidget(MaterialApp(theme: NX.theme(), home: const Scaffold(body: VickithPanel(path: '/v.mp4'))));
++    await t.pumpAndSettle();
++    await t.tap(find.text('Pasang Vickith'));
++    await t.pumpAndSettle();
++    expect(calls, ['installed', 'store']);
++    installed = true;
++    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
++      t.binding.handleAppLifecycleStateChanged(s);
++    }
++    await t.pumpAndSettle();
++    await t.tap(find.text('Buka di Vickith'));
++    await t.pumpAndSettle();
++    expect(calls.last, 'open');
 +  });
 +
 +  testWidgets('a failure puts the knob back', (t) async {

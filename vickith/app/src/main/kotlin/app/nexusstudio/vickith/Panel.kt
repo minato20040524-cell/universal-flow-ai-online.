@@ -25,7 +25,7 @@ import kotlin.math.*
 internal val Teks = Color(0xFFF4F4F6); internal val Redup = Color(0xFFB4B5BA); internal val Mawar = Color(0xFFE3BBC4)
 
 /** Ikon garis tipis buatan sendiri, satu gaya untuk semua panel. */
-enum class Ikon { VIDEO, FOTO, KIRIM, BINGKAI, PUTAR, PENUH, CENTANG, HP, TUKAR }
+enum class Ikon { VIDEO, FOTO, KIRIM, BINGKAI, PUTAR, PENUH, CENTANG, HP, TUKAR, UNDUH }
 
 @Composable
 fun Gambar(i: Ikon, z: Dp = 20.dp, warna: Color = Teks) = Canvas(Modifier.size(z)) { ikon(i, warna) }
@@ -42,6 +42,7 @@ fun DrawScope.ikon(i: Ikon, c: Color) {
         Ikon.PUTAR -> { kotak(2.5f, 5f, 19f, 14f, 4.5f); garis(10.2f, 9f, 15f, 12f, 10.2f, 15f, isi = true) }
         Ikon.PENUH -> { garis(3.5f, 9f, 3.5f, 3.5f, 9f, 3.5f); garis(15f, 3.5f, 20.5f, 3.5f, 20.5f, 9f); garis(20.5f, 15f, 20.5f, 20.5f, 15f, 20.5f); garis(9f, 20.5f, 3.5f, 20.5f, 3.5f, 15f); drawCircle(c, 2.6f * s, o(12f, 12f), style = k) }
         Ikon.CENTANG -> garis(5f, 12.5f, 10f, 17f, 19f, 7.5f)
+        Ikon.UNDUH -> { garis(12f, 3.5f, 12f, 15f); garis(7f, 10.5f, 12f, 15.5f, 17f, 10.5f); garis(4.5f, 20f, 19.5f, 20f) }
         Ikon.TUKAR -> { garis(4f, 8.5f, 19.5f, 8.5f); garis(15.5f, 4.5f, 19.5f, 8.5f, 15.5f, 12.5f); garis(20f, 16.5f, 4.5f, 16.5f); garis(8.5f, 12.5f, 4.5f, 16.5f, 8.5f, 20.5f) }
         Ikon.HP -> { kotak(6.5f, 2.5f, 11f, 19f, 3f); garis(10.5f, 18.3f, 13.5f, 18.3f) }
     }

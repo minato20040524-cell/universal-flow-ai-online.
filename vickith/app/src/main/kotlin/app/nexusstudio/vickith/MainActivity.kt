@@ -66,6 +66,9 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+/** Halaman Velkith di Play Store; lewat browser bila Play Store tidak ada. */
+internal fun toko(c: Context) { if (listOf("market://details?id=$VELKITH", "https://play.google.com/store/apps/details?id=$VELKITH").none { runCatching { c.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it))) }.isSuccess }) Kerja.galat = "Play Store tidak ada di HP ini" }
+
 private fun mb(b: Long) = ukuran(b)
 
 @Composable
@@ -82,7 +85,7 @@ private fun Aplikasi(pembuka: Boolean, beku: Float?, bening: Boolean, diam: Bool
             Row(Modifier.fillMaxWidth().padding(20.dp, 14.dp).height(34.dp), verticalAlignment = Alignment.CenterVertically) {
                 Tanda(46.dp, Modifier.onGloballyPositioned { logo = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f })
                 Spacer(Modifier.width(14.dp)); Nama(15.dp, Modifier.onGloballyPositioned { nama = it.boundsInRoot() }.graphicsLayer { alpha = if (g.aktif) Panggung.p(g.t, Dunia.SAMPAI - .10f, Dunia.SAMPAI + .02f) else 1f }.semantics { contentDescription = "Vickith" })
-                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) { val v = remember { c.packageManager.getLaunchIntentForPackage(VELKITH) }; Row((if (v != null) Modifier.tekan { runCatching { c.startActivity(v) }.onFailure { Kerja.galat = "Velkith tidak bisa dibuka" } } else Modifier).kaca(18.dp, geser = .5f, kuat = .8f).padding(13.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) { Gambar(if (v != null) Ikon.TUKAR else Ikon.HP, 15.dp, Mawar); Spacer(Modifier.width(7.dp)); Text(if (v != null) "Ke Velkith" else "Tanpa internet", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) } }
+                Spacer(Modifier.weight(1f)); if (!tirai && l is Kerja.Layar.Dasbor) { var v by remember { mutableStateOf(c.packageManager.getLaunchIntentForPackage(VELKITH)) }; androidx.lifecycle.compose.LifecycleResumeEffect(Unit) { v = c.packageManager.getLaunchIntentForPackage(VELKITH); onPauseOrDispose { } }; Row(Modifier.tekan { val i = v; if (i == null) toko(c) else runCatching { c.startActivity(i) }.onFailure { Kerja.galat = "Velkith tidak bisa dibuka" } }.kaca(18.dp, geser = .5f, kuat = .8f).padding(13.dp, 9.dp), verticalAlignment = Alignment.CenterVertically) { Gambar(if (v != null) Ikon.TUKAR else Ikon.UNDUH, 15.dp, Mawar); Spacer(Modifier.width(7.dp)); Text(if (v != null) "Ke Velkith" else "Pasang Velkith", color = Teks, fontSize = 12.sp, fontWeight = FontWeight.Medium) } }
                 if (!tirai && (l is Kerja.Layar.Atur || l is Kerja.Layar.Selesai)) TextButton({ Kerja.layar = Kerja.Layar.Dasbor }) { Text("Tutup", color = Redup) }
             }
             AnimatedContent(l, Modifier.weight(1f), transitionSpec = { (fadeIn(tween(260, 60)) + slideInVertically(tween(380, easing = CubicBezierEasing(.16f, 1f, .3f, 1f))) { it / 14 }) togetherWith fadeOut(tween(120)) using SizeTransform(clip = false) }, contentKey = { it::class }, label = "layar") { s ->
