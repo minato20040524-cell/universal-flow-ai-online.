@@ -1,4 +1,4 @@
-in vec3 vP, vN, vL; flat in int vI; out vec4 o; uniform vec4 kilat; uniform float depan, tampak;
+in vec3 vP, vN, vL; flat in vec2 vI; out vec4 o; uniform vec4 kilat; uniform float depan, tampak;
 void main(){
  adaBintang=false;kabur=9.;vec3 n=normalize(vN),v=normalize(vP);float a=abs(dot(n,v));if(dot(n,v)>0.)n=-n;vec3 V=basis*v,N=basis*n;float F=.05+.95*pow(1.-a,3.5);
  vec3 r=reflect(v,n);float kotak=smoothstep(.62,.97,dot(r,normalize(vec3(-.5,.8,.35))))+.35*smoothstep(.80,.99,dot(r,normalize(vec3(.7,.1,.7))));
