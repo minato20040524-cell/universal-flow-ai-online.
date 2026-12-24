@@ -216,7 +216,7 @@ private fun Tombol(t: String, m: Modifier = Modifier, utama: Boolean = true, ya:
 @Composable
 private fun Banding(s: Sumber, kuat: Float, hd: Boolean, m: Modifier) {
     val a = remember(s) { s.contoh!!.asImageBitmap() }; val d = remember(s, hd) { s.dasar(hd).asImageBitmap() }; val b = remember(s, hd) { s.hasil(hd).asImageBitmap() }; var x by remember(s) { mutableFloatStateOf(.5f) }
-    Canvas(m.aspectRatio(a.width / a.height.toFloat(), matchHeightConstraintsFirst = true).clip(RoundedCornerShape(24.dp)).drawWithContent { drawContent(); tepiPerak(24.dp.toPx(), 1.2f, .1f) }.semantics { contentDescription = "Perbandingan sebelum dan sesudah" }
+    Canvas(m.aspectRatio(a.width / a.height.toFloat(), matchHeightConstraintsFirst = true).clip(RoundedCornerShape(24.dp)).tepiPerak(24.dp, 1.2f, .1f).semantics { contentDescription = "Perbandingan sebelum dan sesudah" }
         .pointerInput(s) { detectHorizontalDragGestures { p, _ -> p.consume(); x = (p.position.x / size.width).coerceIn(0f, 1f) } }.pointerInput(s) { detectTapGestures { x = (it.x / size.width).coerceIn(0f, 1f) } }) {
         val z = IntSize(size.width.toInt(), size.height.toInt()); drawImage(a, dstSize = z, filterQuality = FilterQuality.Medium); val g = size.width * x
         clipRect(left = g) { if (hd) drawImage(d, dstSize = z, filterQuality = FilterQuality.Medium); drawImage(b, dstSize = z, alpha = kuat, filterQuality = FilterQuality.Medium) }
@@ -295,7 +295,7 @@ private fun Selesai(l: Kerja.Layar.Selesai) {
     fun kirim(ke: String?) { val i = Intent(Intent.ACTION_SEND).setType(mime).putExtra(Intent.EXTRA_STREAM, uri).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION); i.clipData = ClipData.newRawUri("", uri); runCatching { c.startActivity(if (ke == null) Intent.createChooser(i, "Bagikan") else i.setClassName(ke, "$ke.ShareActivity")) }.onFailure { Kerja.galat = "Aplikasi tujuan tidak bisa dibuka" } }
     val velkith = remember { runCatching { c.packageManager.getPackageInfo(VELKITH, 0) }.isSuccess }
     Column(Modifier.fillMaxSize().padding(horizontal = 20.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Box(Modifier.aspectRatio(h.w / h.h.toFloat(), matchHeightConstraintsFirst = h.h > h.w).clip(RoundedCornerShape(24.dp)).drawWithContent { drawContent(); tepiPerak(24.dp.toPx(), 1.4f, .1f) }) {
+        Box(Modifier.weight(1f).fillMaxWidth(), Alignment.Center) { Box(Modifier.aspectRatio(h.w / h.h.toFloat(), matchHeightConstraintsFirst = h.h > h.w).clip(RoundedCornerShape(24.dp)).tepiPerak(24.dp, 1.4f, .1f)) {
             if (h.video) AndroidView({ x -> VideoView(x).apply { setVideoPath(h.file.path); setOnPreparedListener { it.isLooping = true; start() }; setOnClickListener { if (isPlaying) pause() else start() } } }, Modifier.fillMaxSize()) else Image(remember(h) { android.graphics.BitmapFactory.decodeFile(h.file.path, android.graphics.BitmapFactory.Options().apply { inSampleSize = max(1, max(h.w, h.h) / 1400) }).asImageBitmap() }, "Hasil", Modifier.fillMaxSize()) } }
         Spacer(Modifier.height(16.dp)); Text(if (l.uri != null) "Tersimpan di galeri" else "Selesai, tetapi gagal masuk galeri", color = Teks, fontSize = 22.sp, fontWeight = FontWeight.SemiBold)
         Spacer(Modifier.height(12.dp)); Row(Modifier.height(IntrinsicSize.Min), horizontalArrangement = Arrangement.spacedBy(10.dp)) {

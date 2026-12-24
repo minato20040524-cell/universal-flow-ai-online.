@@ -1,5 +1,6 @@
 package app.nexusstudio.vickith
 
+import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -51,9 +52,29 @@ class GerakTest {
         while (m < 1f) { m = minOf(1f, m + .0015f); t.langkah(1 / 60f, m); val n = t.terpasang; assertTrue(n >= lalu); assertTrue(n <= m * Tungku.JUMLAH); lalu = n }
         repeat(200) { t.langkah(1 / 60f, 1f) }; assertEquals(Tungku.JUMLAH, t.terpasang)
     }
+    private fun tenang() { Cahaya.tujuX = 0f; Cahaya.tujuY = 0f; Cahaya.hentak = 0f; Cahaya.dorongX = 0f; Cahaya.dorongY = 0f }
     /** Latar bergeser saat HP diputar, lalu kembali ke tengah. */
     @Test fun giroskopKembaliKeTengah() {
-        Cahaya.miringX = 0f; Cahaya.guncang = 0f; val k = Kemudi(); var ns = 1L; repeat(30) { ns += 16_000_000; k.putar(0f, 1.2f, ns) }; assertTrue(Cahaya.miringX > .3f); repeat(600) { ns += 16_000_000; k.putar(0f, 0f, ns) }; assertEquals(0f, Cahaya.miringX, .01f)
-        repeat(20) { k.goyang(0f, 9.8f, 0f) }; assertEquals(0f, Cahaya.guncang, .01f); repeat(6) { k.goyang(if (it % 2 == 0) 22f else -22f, 9.8f, 0f) }; assertTrue(Cahaya.guncang > .5f); Cahaya.guncang = 0f
+        tenang(); val k = Kemudi(); val a = Ayun(); var ns = 1L; fun putar(n: Int, v: Float) = repeat(n) { ns += 16_000_000; k.putar(0f, v, ns); a.langkah(.016f) }
+        putar(30, 1.2f); assertTrue(a.x > .3f); putar(600, 0f); assertEquals(0f, a.x, .01f)
+        repeat(20) { k.goyang(0f, 9.8f, 0f) }; assertEquals(0f, Cahaya.hentak, .01f); repeat(6) { k.goyang(if (it % 2 == 0) 22f else -22f, 9.8f, 0f) }; repeat(16) { a.langkah(.016f) }; assertTrue(a.guncang > .5f)
+        repeat(500) { a.langkah(.016f) }; assertEquals(0f, a.guncang, .01f); assertEquals(0f, a.ayunX, .01f); tenang()
+    }
+    /** Sensor 50 kali per detik, layar 60: langkah tiap gambar harus rata, tidak berhenti lalu melompat. */
+    @Test fun langkahSensorTidakTerlihat() {
+        tenang(); val k = Kemudi(); val a = Ayun(); var sensor = 0L; val gerak = arrayListOf<Float>(); var lalu = 0f
+        for (i in 1..60) { val kini = i * 16_666_667L; while (sensor + 20_000_000 <= kini) { sensor += 20_000_000; k.putar(0f, .5f, sensor) }; a.langkah(1 / 60f); if (i > 25) gerak.add(a.x - lalu); lalu = a.x }
+        val g = gerak.drop(1); for ((p, q) in g.zipWithNext()) assertTrue("$p ke $q", abs(q - p) < .12f * g.max()); assertTrue(g.min() > 0f); tenang()
+    }
+    /** Goyangan tidak pernah melompat, dan geraknya sama di 60 maupun 30 gambar per detik. */
+    @Test fun goyanganHalusDiSemuaLaju() {
+        fun main(fps: Int): List<Float> { tenang(); val a = Ayun(); Cahaya.hentak = 1f; Cahaya.dorongX = .8f; return (1..fps).map { a.langkah(1f / fps); a.ayunX } + a.guncang }
+        val a = main(60); val b = main(30); for (i in 0 until 30) assertEquals(a[i * 2 + 1], b[i], .02f); assertEquals(a.last(), b.last(), .02f)
+        for (i in 1 until 60) assertTrue(abs(a[i] - a[i - 1]) < .12f); assertTrue(a.dropLast(1).max() > .15f); tenang()
+    }
+    /** Satu-dua gambar lambat karena berebut GPU tidak membuat latar buram; GPU yang memang lemah menurunkannya. */
+    @Test fun latarTetapTajam() {
+        val r = Irama(); repeat(64) { r.catat(if (it % 2 == 0) 22f else 4f) }; assertEquals(1f, r.skala, 0f)
+        val l = Irama(); repeat(200) { l.catat(20f) }; assertEquals(Irama.BAWAH, l.skala, 0f); assertEquals(2, l.lompat(1))
     }
 }
