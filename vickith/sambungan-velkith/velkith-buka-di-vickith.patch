@@ -1,0 +1,1198 @@
+--- a/apps/nexus_studio/android/app/src/main/AndroidManifest.xml
++++ b/apps/nexus_studio/android/app/src/main/AndroidManifest.xml
+@@ -76,6 +76,16 @@
+                 <data android:mimeType="audio/*"/>
+             </intent-filter>
+         </activity>
++        <!-- Finished videos for Vickith, read only through a permission per file. -->
++        <provider
++            android:name=".VickithProvider"
++            android:authorities="${applicationId}.vickith"
++            android:exported="false"
++            android:grantUriPermissions="true">
++            <meta-data
++                android:name="android.support.FILE_PROVIDER_PATHS"
++                android:resource="@xml/vickith_paths"/>
++        </provider>
+         <service
+             android:name=".KeepAliveService"
+             android:exported="false"
+@@ -96,6 +106,7 @@
+ 
+          In particular, this is used by the Flutter engine in io.flutter.plugin.text.ProcessTextPlugin. -->
+     <queries>
++        <package android:name="app.nexusstudio.vickith"/>
+         <!-- Voices for reading text aloud. -->
+         <intent>
+             <action android:name="android.intent.action.TTS_SERVICE"/>
+--- a/apps/nexus_studio/android/app/src/main/assets/lipat/debu.frag
++++ b/apps/nexus_studio/android/app/src/main/assets/lipat/debu.frag
+@@ -0,0 +1,3 @@
++#version 300 es
++precision highp float; in float vT; out vec4 o; uniform vec3 warna; uniform float pudar;
++void main(){vec2 p=gl_PointCoord*2.-1.;float d=dot(p,p);o=vec4(mix(warna,vec3(1.),.55)*exp(-d*4.5)*vT*pudar,0.);}
+--- a/apps/nexus_studio/android/app/src/main/assets/lipat/debu.vert
++++ b/apps/nexus_studio/android/app/src/main/assets/lipat/debu.vert
+@@ -0,0 +1,11 @@
++#version 300 es
++// Serbuk kristal yang ikut tersedot atau tersebar.
++precision highp float;
++uniform float k,rasio,tinggi,arah; uniform vec2 asal; out float vT;
++float h(float n){return fract(sin(n*127.1)*43758.5453);}
++void main(){
++  float i=float(gl_VertexID);vec2 u=vec2(h(i),h(i+71.));float jauh=length((u-asal)*vec2(rasio,1.));
++  float f=clamp((k*1.75-.42*jauh-.25*h(i+13.)),0.,1.),e=f*f*(3.-2.*f);
++  vec2 p=vec2((u.x-.5)*rasio,.5-u.y);float s=2.6*e*arah;p=mat2(cos(s),sin(s),-sin(s),cos(s))*p*(1.-e);
++  float z=.45*sin(3.14159*f)*(h(i+29.)-.25),w=(1.7-z)/1.7;vT=sin(3.14159*f)*(.35+.65*h(i+5.));
++  gl_Position=vec4(p.x*2./rasio,p.y*2.,-z*.5*w,w);gl_PointSize=tinggi*(.0022+.0050*h(i+43.)*h(i+17.))/w;}
+--- a/apps/nexus_studio/android/app/src/main/assets/lipat/ruang.frag
++++ b/apps/nexus_studio/android/app/src/main/assets/lipat/ruang.frag
+@@ -0,0 +1,21 @@
++#version 300 es
++// Ruang di antara dua aplikasi: gelap, berbintang, dengan satu bintang di tengah tempat keduanya bertemu.
++precision highp float;
++in vec2 u; out vec4 o;
++uniform float k,jam,rasio,pudar,arah,datang; uniform vec3 warna;
++float acak(vec2 p){p=fract(p*vec2(123.34,456.21));p+=dot(p,p+45.32);return fract(p.x*p.y);}
++float bintang(vec2 p,float s){vec2 i=floor(p*s),f=fract(p*s)-.5;float h=acak(i);vec2 q=f-(vec2(acak(i+7.1),acak(i+3.7))-.5)*.7;float d=length(q);
++  return step(.86,h)*exp(-d*d*(260.+500.*acak(i+1.3)))*(.35+.65*sin(jam*1.7+h*40.)*sin(jam*1.7+h*40.));}
++void main(){
++  vec2 p=vec2((u.x-.5)*rasio,u.y-.5);float r=length(p);
++  float buka=smoothstep(0.,.25,k),inti=smoothstep(.66,1.,k),napas=.94+.06*sin(jam*4.);
++  vec3 x=vec3(.031,.035,.043);
++  vec2 q=p*(1.+.35*k);float a=.25*k*arah;q=mat2(cos(a),sin(a),-sin(a),cos(a))*q;
++  x+=vec3(.85,.88,1.)*(bintang(q,16.)*.55+bintang(q+3.7,31.)*.35)*buka;
++  x+=warna*(.20*exp(-r*r*9.)+.06*exp(-abs(p.y+p.x*.25)*7.))*buka*(1.-.55*inti);
++  // Bintang temu: titik, lingkar halus, dan garis lensa mendatar.
++  float t=inti*inti*napas;
++  x+=(mix(warna,vec3(1.),.75)*exp(-r*r*5200.)*3.+warna*(.0016/(r*r+.0022))*smoothstep(.55,0.,r)*.75+mix(warna,vec3(1.),.4)*exp(-abs(p.y)*340.)*exp(-abs(p.x)*9.)*.85)*t;
++  // Saat mekar, satu cincin cahaya meluas.
++  float z=1.-k,l=z*1.5;x+=warna*(exp(-pow((r-l)/(.0022+.006*z),2.))*.75+exp(-abs(r-l)*26.)*.16)*datang*smoothstep(0.,.03,z)*smoothstep(.42,.08,z);
++  x+=(acak(gl_FragCoord.xy)-.5)/255.;o=vec4(min(x,1.),1.)*pudar;}
+--- a/apps/nexus_studio/android/app/src/main/assets/lipat/serpih.frag
++++ b/apps/nexus_studio/android/app/src/main/assets/lipat/serpih.frag
+@@ -0,0 +1,28 @@
++#version 300 es
++precision highp float;
++in vec3 vP,vB; in vec2 vU; in float vF,vA; out vec4 o;
++uniform sampler2D layar; uniform float k,pudar,susut; uniform vec3 warna;
++// Studio gelap: dua lampu panjang, satu lampu warna, dan pantulan lantai.
++vec3 studio(vec3 r){
++  float a=smoothstep(.10,.0,abs(r.x*.8+r.y*.35-.32))*smoothstep(-.3,.5,r.z+.4),b=smoothstep(.05,.0,abs(r.x*.7-r.y*.5+.48));
++  return vec3(1.,.98,.97)*(1.5*a+.8*b)+warna*(.9*pow(max(0.,dot(r,normalize(vec3(-.7,-.35,.3)))),6.)+.35*pow(max(0.,dot(r,normalize(vec3(.4,.9,-.1)))),4.))+vec3(.05,.055,.07)*(.6+.4*r.y);}
++void main(){
++  vec3 n=normalize(cross(dFdx(vP),dFdy(vP))),v=normalize(vec3(0.,0.,1.7)-vP);float depan=gl_FrontFacing?1.:0.;if(dot(n,v)<0.)n=-n;
++  float w=smoothstep(0.,.20,vF),jadi=smoothstep(.70,1.,vF),c=clamp(dot(n,v),0.,1.),fr=.04+.96*pow(1.-c,4.);vec3 r=reflect(-v,n);
++  float d=min(vB.x,min(vB.y,vB.z)),t=fwidth(d)+1e-4,garis=1.-smoothstep(t*.4,t*1.5,d),serong=1.-smoothstep(.02,.055,d);
++  // Tepi serpih diasah miring: di sana pantulannya datang dari arah lain, jadi kacanya terlihat tebal.
++  vec3 ns=normalize(n+.55*vec3(vB.x-vB.y,vB.z-vB.x,.2)*serong),rs=reflect(-v,ns);
++  vec3 asli=texture(layar,vU).rgb;vec2 g=n.xy*.006*w;vec3 kaca=vec3(texture(layar,vU+g).r,texture(layar,vU).g,texture(layar,vU-g).b);
++  float cahaya=.50+.70*pow(max(0.,dot(n,normalize(vec3(.35,.55,.75)))),1.5);
++  vec3 muka=kaca*cahaya*1.15+studio(rs)*(.16+.84*fr);
++  vec3 balik=kaca*.14+warna*.05+studio(rs)*(.22+.70*fr);
++  vec3 x=mix(balik,muka,depan);
++  // Setelah terkunci, cahaya dari dalam permata berkedip antarsisi.
++  float api=pow(.5+.5*sin(dot(r,vec3(5.1,3.7,4.3))+vA*19.),7.);
++  x+=jadi*(warna*(.10+.16*(1.-c))+mix(warna,vec3(1.),.6)*api*.55);
++  x+=mix(vec3(1.),warna,.5)*garis*(.10+.55*max(0.,dot(ns,normalize(vec3(-.4,.7,.5)))))*smoothstep(0.,.10,vF);
++  // Alur potongan menyala sesaat sebelum serpih terangkat.
++  float alur=smoothstep(0.,.02,vF)*(1.-smoothstep(.03,.26,vF));x+=warna*(garis*.9+exp(-d*13.)*.35)*alur;
++  float bara=smoothstep(.76,.97,k);x=mix(x,x*(1.+2.*bara)+warna*bara*(.35+.65*fr),bara);
++  x=mix(asli,x,w);vec3 y=max(x-.80,0.);x=mix(x,min(x,.80)+y/(1.+y*3.2),w);
++  o=vec4(x,1.)*pudar;}
+--- a/apps/nexus_studio/android/app/src/main/assets/lipat/serpih.vert
++++ b/apps/nexus_studio/android/app/src/main/assets/lipat/serpih.vert
+@@ -0,0 +1,28 @@
++#version 300 es
++// Layar yang melipat diri menjadi permata. Setiap serpih tahu tempatnya di layar dan tempatnya di permata.
++precision highp float;
++layout(location=0) in vec4 titik;   // sudut serpih di layar 0..1 (y ke bawah), lalu titik beratnya
++layout(location=1) in vec3 tujuan;  // sudut yang sama di permata
++layout(location=2) in vec3 pusat;   // titik berat di permata
++layout(location=3) in vec4 acak;    // sudut ke-n dari tiga, lalu tiga angka acak
++uniform float k,rasio,putar,susut; uniform vec2 asal;
++out vec3 vP,vB; out vec2 vU; out float vF,vA;
++const float PI=3.14159265;
++mat3 rotY(float a){float c=cos(a),s=sin(a);return mat3(c,0.,-s,0.,1.,0.,s,0.,c);}
++mat3 rotX(float a){float c=cos(a),s=sin(a);return mat3(1.,0.,0.,0.,c,s,0.,-s,c);}
++mat3 rotZ(float a){float c=cos(a),s=sin(a);return mat3(c,s,0.,-s,c,0.,0.,0.,1.);}
++mat3 poros(vec3 n,float a){float c=cos(a),s=sin(a),d=1.-c;return mat3(c+n.x*n.x*d,n.y*n.x*d+n.z*s,n.z*n.x*d-n.y*s,n.x*n.y*d-n.z*s,c+n.y*n.y*d,n.z*n.y*d+n.x*s,n.x*n.z*d+n.y*s,n.y*n.z*d-n.x*s,c+n.z*n.z*d);}
++vec3 datar(vec2 u){return vec3((u.x-.5)*rasio,.5-u.y,0.);}
++float halus(float x){x=clamp(x,0.,1.);return x*x*x*(x*(x*6.-15.)+10.);}
++void main(){
++  // Lipatan menjalar dari titik yang disentuh.
++  vec2 r=(titik.zw-asal)*vec2(rasio,1.);float jauh=length(r)/length(max(asal,1.-asal)*vec2(rasio,1.));
++  float mulai=.52*jauh+.05*acak.y,f=clamp(k/.72*1.57-mulai,0.,1.),e=halus(f),busur=sin(PI*f)*sin(PI*f);
++  mat3 g=rotZ(.14)*rotX(.34)*rotY(putar);
++  vec3 a=datar(titik.xy),a0=datar(titik.zw),b=g*tujuan*susut,b0=g*pusat*susut,c=mix(a0,b0,e);
++  float s=1.9*e*(1.-e);c.xy=mat2(cos(s),sin(s),-sin(s),cos(s))*c.xy;c.z+=busur*(.20+.10*acak.w);
++  // Serpih berbalik searah gelombang, seperti sisik yang tersapu.
++  vec2 q=r/max(length(r),.001);vec3 n=normalize(vec3(q.y,q.x,0.)+.30*(acak.yzw-.5));
++  vec3 p=c+poros(n,2.*PI*e)*mix(a-a0,b-b0,e)*(1.-.06*busur);
++  vP=p;vU=titik.xy;vF=f;vA=acak.y;vB=vec3(acak.x<.5,acak.x>.5&&acak.x<1.5,acak.x>1.5);
++  const float D=1.7;float w=(D-p.z)/D;gl_Position=vec4(p.x*2./rasio,p.y*2.,(-p.z*.5)*w,w);}
+--- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/Lipat.kt
++++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/Lipat.kt
+@@ -0,0 +1,292 @@
++package app.nexusstudio.nexus_studio
++
++import android.app.Activity
++import android.app.Application
++import android.app.Dialog
++import android.content.Context
++import android.content.Intent
++import android.graphics.*
++import android.graphics.drawable.ColorDrawable
++import android.graphics.drawable.Drawable
++import android.opengl.*
++import android.opengl.GLES30.*
++import android.os.*
++import android.provider.Settings
++import android.util.Log
++import android.view.*
++import java.nio.ByteBuffer
++import java.nio.ByteOrder
++import kotlin.math.*
++
++/**
++ * Perpindahan antara Velkith dan Vickith, sama persis di kedua aplikasi.
++ *
++ * Yang pergi: layarnya melipat diri menjadi permata, lalu permata itu memadat menjadi satu bintang.
++ * Yang datang: bintang yang sama mekar menjadi permata dan membuka lipatannya menjadi layar aplikasi itu.
++ * Keduanya memakai jam Android yang sama ([TEMU]), jadi bintangnya berdenyut serempak dan tidak ada sambungan.
++ * Filmnya hidup di jendela sendiri di atas aplikasi: aplikasi yang sedang bersiap tidak membuatnya tersendat,
++ * dan gambar aplikasi yang sudah jadi bisa diambil dari bawahnya.
++ */
++object Lipat {
++    /** Benar di Vickith, salah di Velkith. */
++    private const val DI_VICKITH = false
++    /** Saat (uptimeMillis) kedua film bertemu di bintang. */
++    const val TEMU = "lipat_temu"
++    private const val PERGI = 1050f; private const val DATANG = 1300f; private const val TAHAN = 90L; private const val PUDAR = 170f
++    private const val HAMPA = 0xFF08090B.toInt()
++    /** Tempat tombol pindah di layar ini: lipatan terakhir menutup di sana. */
++    private val TOMBOL = if (DI_VICKITH) PointF(.80f, .055f) else PointF(.75f, .13f)
++
++    /** Benar bila layar aplikasi di bawah film sudah jadi dan boleh diambil gambarnya. */
++    var siap: () -> Boolean = { true }
++    /** Dipanggil saat film selesai dan layar aplikasi sudah terlihat lagi. */
++    var selesai: () -> Unit = {}
++    private var film: Film? = null; private var dipantau = false
++    val sibuk get() = film != null
++    /** Benar selama film menutup seluruh layar: gambar berat di bawahnya boleh berhenti, supaya GPU sepenuhnya untuk film. */
++    @Volatile var menutup = false; private set
++
++    /** Skala animasi pilihan pengguna di pengaturan HP; nol berarti tanpa animasi. */
++    private fun skala(a: Activity) = Settings.Global.getFloat(a.contentResolver, Settings.Global.ANIMATOR_DURATION_SCALE, 1f)
++    private fun diam(a: Activity) = skala(a) == 0f
++
++    /** Melipat layar, lalu memanggil [buka] tepat sebelum bintang. [buka] mengembalikan salah bila aplikasinya tidak bisa dibuka. */
++    fun pergi(a: Activity, sentuh: PointF?, buka: (Long) -> Boolean) {
++        if (film != null) return
++        if (diam(a)) { buka(SystemClock.uptimeMillis()); return }
++        potret(a) { g ->
++            if (film != null) return@potret
++            if (g == null || a.isFinishing) { buka(SystemClock.uptimeMillis()); return@potret }
++            pantau(a); val d = a.window.decorView
++            film = Film(a, !DI_VICKITH, g, sentuh?.let { PointF((it.x / d.width).coerceIn(0f, 1f), (it.y / d.height).coerceIn(0f, 1f)) } ?: TOMBOL, buka).also { it.tampil() }
++        }
++    }
++
++    /** Dipanggil saat aplikasi ini dibuka dari pasangannya. Benar bila film kedatangan akan main. */
++    fun datang(a: Activity, i: Intent?): Boolean {
++        if (diam(a)) { buang(); return false }
++        val temu = i?.getLongExtra(TEMU, 0L)?.takeIf { it > 0 && abs(it - SystemClock.uptimeMillis()) < 20_000 } ?: SystemClock.uptimeMillis()
++        pantau(a); film?.let { it.mekar(temu); return true }
++        film = Film(a, DI_VICKITH, null, TOMBOL, null).also { it.mekar(temu); it.tampilDiAtas() }; return true
++    }
++
++    /** Menutup film seketika. */
++    fun buang() { val f = film ?: return; film = null; menutup = false; f.tutup(); selesai() }
++
++    private fun pantau(a: Activity) {
++        if (dipantau) return; dipantau = true
++        a.application.registerActivityLifecycleCallbacks(object : Application.ActivityLifecycleCallbacks {
++            override fun onActivityCreated(a: Activity, b: Bundle?) {}
++            override fun onActivityStarted(a: Activity) { film?.let { if (it.a === a) it.kembali() } }
++            override fun onActivityResumed(a: Activity) { film?.let { if (it.a === a) it.kembali() } }
++            override fun onActivityPaused(a: Activity) { film?.let { if (it.a === a) it.pernahPergi = true } }
++            override fun onActivityStopped(a: Activity) {}
++            override fun onActivitySaveInstanceState(a: Activity, b: Bundle) {}
++            override fun onActivityDestroyed(a: Activity) { film?.let { if (it.a === a) buang() } }
++        })
++    }
++
++    private fun permukaan(v: View): SurfaceView? {
++        if (v is SurfaceView && v.isShown && v.holder.surface.isValid) return v
++        if (v is ViewGroup) for (i in 0 until v.childCount) permukaan(v.getChildAt(i))?.let { return it }
++        return null
++    }
++
++    /** Gambar layar aplikasi, tanpa jendela film. Null bila tidak bisa. */
++    private fun potret(a: Activity, hasil: (Bitmap?) -> Unit) {
++        val d = a.window.decorView; if (d.width == 0 || !d.isAttachedToWindow) return hasil(null)
++        val z = min(1f, 1080f / min(d.width, d.height)); val m = Handler(Looper.getMainLooper())
++        try {
++            // Pemutar video kecil di halaman bukan layar aplikasinya.
++            val s = permukaan(d)?.takeIf { it.width * it.height > d.width * d.height * .6f }; val g = Bitmap.createBitmap((d.width * z).roundToInt(), (d.height * z).roundToInt(), Bitmap.Config.ARGB_8888)
++            if (s == null) { if (Build.VERSION.SDK_INT < 26) return hasil(null); PixelCopy.request(a.window, g, { hasil(if (it == PixelCopy.SUCCESS) g else null) }, m); return }
++            // Flutter menggambar di permukaannya sendiri, yang bisa lebih kecil dari jendelanya.
++            val p = IntArray(2); s.getLocationInWindow(p)
++            if (p[0] == 0 && p[1] == 0 && s.width == d.width && s.height == d.height) PixelCopy.request(s, g, { hasil(if (it == PixelCopy.SUCCESS) g else null) }, m)
++            else { val b = Bitmap.createBitmap((s.width * z).roundToInt(), (s.height * z).roundToInt(), Bitmap.Config.ARGB_8888); PixelCopy.request(s, b, { if (it == PixelCopy.SUCCESS) { g.eraseColor(HAMPA); Canvas(g).drawBitmap(b, p[0] * z, p[1] * z, null); hasil(g) } else hasil(null) }, m) }
++        } catch (e: Exception) { Log.w("Lipat", e); hasil(null) }
++    }
++
++    private fun halus(x: Float): Float { val q = x.coerceIn(0f, 1f); return q * q * (3 - 2 * q) }
++    /** Laju lipatan: berangkat dan berhenti lembut. */
++    private fun laju(x: Float): Float { val q = x.coerceIn(0f, 1f); return .55f * halus(q) + .45f * q }
++
++    /** Hampa dengan bintangnya, digambar Android sendiri: menutup sela sebelum GPU mengeluarkan gambar pertama. */
++    private class Bintang(private val warna: FloatArray) : Drawable() {
++        private val c = Paint(Paint.ANTI_ALIAS_FLAG)
++        override fun draw(k: Canvas) {
++            k.drawColor(HAMPA); val x = bounds.exactCenterX(); val y = bounds.exactCenterY(); val h = bounds.height().toFloat(); val w = Color.rgb((warna[0] * 255).toInt(), (warna[1] * 255).toInt(), (warna[2] * 255).toInt())
++            for ((r, a) in listOf(.30f to 0x2E, .11f to 0x70)) { c.shader = RadialGradient(x, y, h * r, (w and 0xFFFFFF) or (a shl 24), w and 0xFFFFFF, Shader.TileMode.CLAMP); k.drawCircle(x, y, h * r, c) }
++            c.shader = RadialGradient(x, y, h * .024f, intArrayOf(Color.WHITE, Color.WHITE, 0xFFFFFF), floatArrayOf(0f, .45f, 1f), Shader.TileMode.CLAMP); k.drawCircle(x, y, h * .024f, c)
++        }
++        override fun setAlpha(a: Int) {}
++        override fun setColorFilter(f: ColorFilter?) {}
++        @Deprecated("Deprecated in Java") override fun getOpacity() = PixelFormat.OPAQUE
++    }
++
++    /** Satu perpindahan. Tetap ada di belakang aplikasi yang dituju, supaya saat kembali bintangnya sudah di sana. */
++    private class Film(val a: Activity, keVickith: Boolean, @Volatile private var layar: Bitmap?, @Volatile private var asal: PointF, private val buka: ((Long) -> Boolean)?) : SurfaceHolder.Callback2 {
++        private val utama = Handler(Looper.getMainLooper()); private val kotak = Dialog(a, android.R.style.Theme_Translucent_NoTitleBar)
++        private val lamaPergi = PERGI * skala(a); private val lamaDatang = DATANG * skala(a)
++        @Volatile private var warna = rona(keVickith); @Volatile private var temu = 0L; @Volatile private var mulai = 0L; @Volatile private var baru = layar != null
++        @Volatile private var datang = false; @Volatile private var jalan = false; @Volatile private var putaran: Looper? = null; private var utas: Thread? = null
++        private var tutup = false; private var dibuka = false; private var menunggu = false; private var tergambar = false; var pernahPergi = false; private var gambarPertama: Runnable? = null
++        private fun rona(v: Boolean) = if (v) floatArrayOf(1f, .72f, .77f) else floatArrayOf(.66f, .79f, 1f)
++
++        /**
++         * Aplikasi yang baru dinyalakan belum punya jendela, dan jendela yang datang belakangan ada di atas. Jadi film menunggu
++         * jendela utama terpasang, dan jendela utama menunggu gambar pertama film: yang terlihat lebih dulu selalu bintangnya.
++         */
++        fun tampilDiAtas() {
++            val d = a.window.decorView; if (d.isAttachedToWindow) return tampil()
++            val batas = SystemClock.uptimeMillis() + 2500
++            d.viewTreeObserver.addOnPreDrawListener(object : ViewTreeObserver.OnPreDrawListener {
++                override fun onPreDraw(): Boolean {
++                    if (!tutup && !tergambar && SystemClock.uptimeMillis() < batas) { d.postInvalidateOnAnimation(); return false }
++                    utama.post { d.viewTreeObserver.removeOnPreDrawListener(this) }; return true
++                }
++            })
++            d.addOnAttachStateChangeListener(object : View.OnAttachStateChangeListener {
++                override fun onViewAttachedToWindow(v: View) { d.removeOnAttachStateChangeListener(this); tampil() }
++                override fun onViewDetachedFromWindow(v: View) {}
++            })
++        }
++
++        fun tampil() {
++            if (tutup) return; val w = kotak.window!!; w.setBackgroundDrawable(if (layar != null && !datang) ColorDrawable(0) else Bintang(warna)); w.setWindowAnimations(0); w.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND); w.setFormat(PixelFormat.TRANSLUCENT)
++            // Tidak mengambil fokus: tombol kembali, papan ketik, dan bilah sistem tetap urusan aplikasinya.
++            w.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS or WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_DRAWS_SYSTEM_BAR_BACKGROUNDS)
++            @Suppress("DEPRECATION") run { w.statusBarColor = 0; w.navigationBarColor = 0; w.decorView.systemUiVisibility = View.SYSTEM_UI_FLAG_LAYOUT_STABLE or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION }
++            if (Build.VERSION.SDK_INT >= 29) { w.isNavigationBarContrastEnforced = false; w.isStatusBarContrastEnforced = false }
++            w.attributes = w.attributes.apply { if (Build.VERSION.SDK_INT >= 30) { layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS; fitInsetsTypes = 0 } else if (Build.VERSION.SDK_INT >= 28) layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES }
++            val v = SurfaceView(a); v.setZOrderOnTop(true); v.holder.setFormat(PixelFormat.TRANSLUCENT); v.holder.addCallback(this); v.isClickable = true
++            kotak.setContentView(v, ViewGroup.LayoutParams(-1, -1)); kotak.setCancelable(false); w.setLayout(-1, -1)
++            try { kotak.show() } catch (e: Exception) { Log.w("Lipat", e); if (!dibuka) { dibuka = true; buka?.invoke(SystemClock.uptimeMillis()) }; buang() }
++        }
++
++        fun tutup() { if (tutup) return; tutup = true; henti(); utama.removeCallbacksAndMessages(null); try { kotak.dismiss() } catch (_: Exception) {}; layar = null }
++
++        /** Aplikasi ini tampil lagi setelah dilipat, dari mana pun datangnya. */
++        fun kembali() { if (pernahPergi && !datang) mekar(SystemClock.uptimeMillis()) }
++
++        /** Mulai menyiapkan pembukaan: menunggu layar di bawah jadi, mengambil gambarnya, lalu membukanya. */
++        fun mekar(saat: Long) {
++            if (menunggu || mulai > 0) return; val lama = datang; datang = true; menunggu = true; warna = rona(DI_VICKITH); asal = TOMBOL
++            if (!lama) temu = min(saat, SystemClock.uptimeMillis() + lamaPergi.toLong()); val batas = SystemClock.uptimeMillis() + if (layar == null) 12_000 else 2500
++            var siapSejak = 0L
++            fun coba() {
++                if (tutup) return; val kini = SystemClock.uptimeMillis()
++                if (!jalan && kini < batas) { utama.postDelayed({ coba() }, 16); return }
++                // Yang baru selesai digambar butuh beberapa detak untuk sampai ke layar, baru boleh dipotret.
++                if (!siap()) siapSejak = 0L else if (siapSejak == 0L) siapSejak = kini
++                if (kini < batas && (siapSejak == 0L || kini - siapSejak < 80)) { utama.postDelayed({ coba() }, 16); return }
++                potret(a) { g -> if (tutup) return@potret
++                    if (g == null && SystemClock.uptimeMillis() < batas) { utama.postDelayed({ coba() }, 60); return@potret }
++                    if (g != null) { layar = g; baru = true }; mulai = max(SystemClock.uptimeMillis() + 40, temu + TAHAN); menunggu = false }
++            }
++            coba()
++        }
++
++        private fun getar(k: Int) = utama.post { if (!tutup) a.window.decorView.performHapticFeedback(k) }
++
++        override fun surfaceCreated(h: SurfaceHolder) {}
++        override fun surfaceRedrawNeeded(h: SurfaceHolder) {}
++        override fun surfaceRedrawNeededAsync(h: SurfaceHolder, selesai: Runnable) { gambarPertama = selesai; utama.postDelayed({ lepas() }, 700) }
++        private fun lepas() { tergambar = true; gambarPertama?.run(); gambarPertama = null }
++        override fun surfaceDestroyed(h: SurfaceHolder) { henti(); lepas() }
++        override fun surfaceChanged(h: SurfaceHolder, f: Int, w: Int, t: Int) {
++            henti(); jalan = true; baru = layar != null
++            utas = Thread({ try { gambar(h.surface, w, t) } catch (e: Exception) { Log.w("Lipat", "film tidak bisa digambar", e); utama.post { gagal() } } }, "lipat").apply { priority = Thread.MAX_PRIORITY; start() }
++        }
++        private fun henti() { jalan = false; putaran?.quit(); utas?.join(800); utas = null }
++        private fun gagal() { if (tutup) return; if (!datang && !dibuka) { dibuka = true; buka?.invoke(SystemClock.uptimeMillis()) }; if (film === this) buang() else tutup() }
++
++        private fun gambar(s: Surface, w: Int, h: Int) {
++            val d = EGL14.eglGetDisplay(EGL14.EGL_DEFAULT_DISPLAY); val v = IntArray(2); check(EGL14.eglInitialize(d, v, 0, v, 1)); val cfg = arrayOfNulls<EGLConfig>(1)
++            for (n in intArrayOf(4, 2, 0)) if (cfg[0] == null) EGL14.eglChooseConfig(d, intArrayOf(EGL14.EGL_RED_SIZE, 8, EGL14.EGL_GREEN_SIZE, 8, EGL14.EGL_BLUE_SIZE, 8, EGL14.EGL_ALPHA_SIZE, 8, EGL14.EGL_DEPTH_SIZE, 16, EGL14.EGL_SAMPLE_BUFFERS, if (n > 0) 1 else 0, EGL14.EGL_SAMPLES, n, EGL14.EGL_RENDERABLE_TYPE, 0x40, EGL14.EGL_NONE), 0, cfg, 0, 1, v, 0)
++            val c = EGL14.eglCreateContext(d, cfg[0], EGL14.EGL_NO_CONTEXT, intArrayOf(EGL14.EGL_CONTEXT_CLIENT_VERSION, 3, EGL14.EGL_NONE), 0); val e = EGL14.eglCreateWindowSurface(d, cfg[0], s, intArrayOf(EGL14.EGL_NONE), 0)
++            try {
++                check(EGL14.eglMakeCurrent(d, e, e, c)) { "EGL" }; val l = Pelukis(a, w, h); layar?.let { l.muat(it) }; baru = false
++                Looper.prepare(); putaran = Looper.myLooper(); val detak = Choreographer.getInstance(); var ke = 0; var awal = 0L; var hentak = false; var pudarSejak = 0L; var habis = false
++                val tiap = object : Choreographer.FrameCallback {
++                    override fun doFrame(ns: Long) {
++                        if (!jalan || habis) { Looper.myLooper()!!.quit(); return }
++                        detak.postFrameCallback(this); val kini = ns / 1_000_000L
++                        if (baru) { baru = false; layar?.let { l.muat(it) } }
++                        if (!datang && temu == 0L) { if (ke == 0) awal = kini else if (ke == 1) awal = kini; if (ke >= 1) temu = awal + lamaPergi.toLong() }
++                        val m = mulai; var k: Float; var pudar = 1f; var isi = true
++                        if (!datang) { k = if (temu == 0L) 0f else laju(1 - (temu - kini) / lamaPergi); if (temu > 0 && kini >= temu - 70 && !dibuka) { dibuka = true; val t = temu; utama.post { berangkat(t) } } }
++                        else if (m == 0L || kini < m) { k = if (kini < temu) laju(1 - (temu - kini) / lamaPergi) else 1f; isi = false }
++                        else { val x = (kini - m) / lamaDatang; k = 1 - laju(x); if (x >= 1f) { k = 0f
++                            if (pudarSejak == 0L) { pudarSejak = kini; utama.post { if (!tutup) kotak.window?.setBackgroundDrawable(ColorDrawable(0)) }; getar(HapticFeedbackConstants.CLOCK_TICK) }
++                            pudar = 1 - halus((kini - pudarSejak - 50) / PUDAR); if (pudar <= 0f) habis = true } }
++                        if (k >= .995f && !hentak) { hentak = true; getar(HapticFeedbackConstants.CONTEXT_CLICK) }
++                        l.gambar(k, isi && layar != null, datang, asal, warna, (kini % 100_000L) / 1000f, if (datang && layar == null && m > 0 && kini >= m) 1 - halus((kini - m) / 500f).also { if (it <= 0f) habis = true } else pudar)
++                        if (!EGL14.eglSwapBuffers(d, e)) { Looper.myLooper()!!.quit(); return }
++                        menutup = datang && pudarSejak == 0L || !datang && temu > 0
++                        if (++ke == 1) utama.post { lepas(); if (!tutup && !datang) kotak.window?.setBackgroundDrawable(Bintang(warna)) }
++                        if (habis) { utama.post { if (film === this@Film) buang() }; Looper.myLooper()!!.quit() }
++                    }
++                }
++                if (jalan) { detak.postFrameCallback(tiap); Looper.loop() }
++            } finally { putaran = null; menutup = false; EGL14.eglMakeCurrent(d, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT); EGL14.eglDestroySurface(d, e); EGL14.eglDestroyContext(d, c); EGL14.eglReleaseThread() }
++        }
++
++        private fun berangkat(t: Long) {
++            if (tutup) return; val bisa = try { buka?.invoke(t) ?: false } catch (e: Exception) { Log.w("Lipat", e); false }
++            // Tidak jadi pindah: layarnya dibuka lagi seperti semula.
++            if (!bisa) utama.postDelayed({ mekar(t) }, 120) else utama.postDelayed({ if (!pernahPergi) mekar(t) }, 7000)
++        }
++    }
++
++    private class Pelukis(private val k: Context, private val w: Int, private val h: Int) {
++        private class Program(val id: Int) { private val n = HashMap<String, Int>(); operator fun get(s: String) = n.getOrPut(s) { glGetUniformLocation(id, s) } }
++        private fun baca(n: String) = k.assets.open("lipat/$n").bufferedReader().use { it.readText() }.trim()
++        private fun program(v: String, f: String): Program {
++            val p = glCreateProgram(); val ok = IntArray(1)
++            for ((t, s) in listOf(GL_VERTEX_SHADER to v, GL_FRAGMENT_SHADER to f)) { val x = glCreateShader(t); glShaderSource(x, s); glCompileShader(x); glGetShaderiv(x, GL_COMPILE_STATUS, ok, 0); check(ok[0] == 1) { glGetShaderInfoLog(x) }; glAttachShader(p, x) }
++            glLinkProgram(p); glGetProgramiv(p, GL_LINK_STATUS, ok, 0); check(ok[0] == 1) { glGetProgramInfoLog(p) }; return Program(p)
++        }
++        private val ruang = program("#version 300 es\nout vec2 u;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));u=p;gl_Position=vec4(p*2.-1.,0.,1.);}", baca("ruang.frag"))
++        private val serpih = program(baca("serpih.vert"), baca("serpih.frag")); private val debu = program(baca("debu.vert"), baca("debu.frag"))
++        private val va = IntArray(2).also { glGenVertexArrays(2, it, 0) }; private var tek = 0; private val jala = jala(); private val n = jala.size / 14
++
++        init {
++            glBindVertexArray(va[0]); val b = IntArray(1); glGenBuffers(1, b, 0); glBindBuffer(GL_ARRAY_BUFFER, b[0])
++            glBufferData(GL_ARRAY_BUFFER, jala.size * 4, ByteBuffer.allocateDirect(jala.size * 4).order(ByteOrder.nativeOrder()).asFloatBuffer().put(jala).also { it.position(0) }, GL_STATIC_DRAW)
++            for ((i, z, o) in listOf(Triple(0, 4, 0), Triple(1, 3, 16), Triple(2, 3, 28), Triple(3, 4, 40))) { glEnableVertexAttribArray(i); glVertexAttribPointer(i, z, GL_FLOAT, false, 56, o) }
++        }
++
++        fun muat(g: Bitmap) {
++            if (tek != 0) glDeleteTextures(1, intArrayOf(tek), 0); val t = IntArray(1); glGenTextures(1, t, 0); tek = t[0]; glActiveTexture(GL_TEXTURE0); glBindTexture(GL_TEXTURE_2D, tek); GLUtils.texImage2D(GL_TEXTURE_2D, 0, g, 0); glGenerateMipmap(GL_TEXTURE_2D)
++            for ((p, x) in listOf(GL_TEXTURE_MIN_FILTER to GL_LINEAR_MIPMAP_LINEAR, GL_TEXTURE_MAG_FILTER to GL_LINEAR, GL_TEXTURE_WRAP_S to GL_CLAMP_TO_EDGE, GL_TEXTURE_WRAP_T to GL_CLAMP_TO_EDGE)) glTexParameteri(GL_TEXTURE_2D, p, x)
++        }
++
++        fun gambar(k: Float, isi: Boolean, datang: Boolean, asal: PointF, warna: FloatArray, jam: Float, pudar: Float) {
++            val arah = if (datang) -1f else 1f; val susut = 1 - halus((k - .74f) / .26f).pow(1.6f) * .985f
++            fun pakai(p: Program) {
++                glUseProgram(p.id); glUniform1f(p["k"], k); glUniform1f(p["rasio"], w / h.toFloat()); glUniform1f(p["putar"], arah * 5.2f * k * k); glUniform1f(p["susut"], susut); glUniform2f(p["asal"], asal.x, asal.y); glUniform3fv(p["warna"], 1, warna, 0)
++                glUniform1f(p["pudar"], pudar); glUniform1f(p["jam"], jam); glUniform1f(p["arah"], arah); glUniform1f(p["datang"], if (datang && isi) 1f else 0f); glUniform1f(p["tinggi"], h.toFloat()); glUniform1i(p["layar"], 0)
++            }
++            glViewport(0, 0, w, h); glDepthMask(true); glClearColor(0f, 0f, 0f, 0f); glClear(GL_COLOR_BUFFER_BIT or GL_DEPTH_BUFFER_BIT); glDisable(GL_DEPTH_TEST); glDisable(GL_BLEND); glBindVertexArray(va[1]); pakai(ruang); glDrawArrays(GL_TRIANGLES, 0, 3)
++            if (isi && k < .995f && tek != 0) { glEnable(GL_DEPTH_TEST); glBindVertexArray(va[0]); pakai(serpih); glDrawArrays(GL_TRIANGLES, 0, n) }
++            if (isi && k > 0f && k < 1f) { glEnable(GL_DEPTH_TEST); glDepthMask(false); glEnable(GL_BLEND); glBlendFunc(GL_ONE, GL_ONE); glBindVertexArray(va[1]); pakai(debu); glDrawArrays(GL_POINTS, 0, 260) }
++        }
++
++        /** Potongan berlian: delapan sisi, meja di atas, sembilan lingkar yang bergeser setengah langkah. Layar dibelah menurut pola yang sama. */
++        private fun jala(): FloatArray {
++            var z = 20040524; fun acak(): Float { z = (z * 1103515245 + 12345) and 0x7fffffff; return z / 2147483647f }
++            val c = arrayOf(floatArrayOf(0f, 0f, .150f), floatArrayOf(.11f, .58f, .150f), floatArrayOf(.23f, .84f, .108f), floatArrayOf(.36f, 1f, .048f), floatArrayOf(.48f, .95f, .004f), floatArrayOf(.61f, .74f, -.052f), floatArrayOf(.74f, .50f, -.106f), floatArrayOf(.87f, .26f, -.160f), floatArrayOf(1f, 0f, -.215f)); val s = 8
++            val baris = c.mapIndexed { b, (v, r, y) -> (if (b % 2 == 1) List(s + 1) { it / s.toFloat() } else listOf(0f) + List(s) { (it + .5f) / s } + 1f).map { x ->
++                val a = (x - .5f) * 2 * PI.toFloat(); val q = r * .165f * if (b % 2 == 0 && (x == 0f || x == 1f)) cos(PI.toFloat() / s) else 1f; floatArrayOf(x, v, sin(a) * q, y, cos(a) * q) } }
++            val d = ArrayList<Float>()
++            fun segitiga(vararg t: FloatArray) {
++                val m = FloatArray(5) { j -> (t[0][j] + t[1][j] + t[2][j]) / 3 }; val r = floatArrayOf(acak(), acak(), acak())
++                for (n in 0..2) { val e = t[n]; for (x in floatArrayOf(e[0], e[1], m[0], m[1], e[2], e[3], e[4], m[2], m[3], m[4], n.toFloat(), r[0], r[1], r[2])) d.add(x) }
++            }
++            for (b in 0 until c.size - 1) { val p = baris[b]; val q = baris[b + 1]; var i = 0; var j = 0
++                while (i < p.size - 1 || j < q.size - 1) if (j == q.size - 1 || (i < p.size - 1 && p[i + 1][0] <= q[j + 1][0])) { segitiga(p[i], q[j], p[i + 1]); i++ } else { segitiga(p[i], q[j], q[j + 1]); j++ } }
++            return d.toFloatArray()
++        }
++    }
++}
+--- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/MainActivity.kt
++++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/MainActivity.kt
+@@ -11,6 +11,7 @@
+ import android.os.PowerManager
+ import android.provider.Settings
+ import android.os.Build
++import android.os.Bundle
+ import io.flutter.embedding.android.FlutterActivity
+ import io.flutter.embedding.engine.FlutterEngine
+ import io.flutter.plugin.common.MethodChannel
+@@ -32,6 +33,17 @@
+         return b.build()
+     }
+ 
++    override fun onCreate(savedInstanceState: Bundle?) {
++        super.onCreate(savedInstanceState)
++        // Before Dart starts (in onStart), so that it can ask whether the crystal is there.
++        if (savedInstanceState == null && intent?.getBooleanExtra("dari_vickith", false) == true) Lipat.datang(this, intent)
++    }
++
++    override fun onNewIntent(intent: Intent) {
++        super.onNewIntent(intent)
++        if (intent.getBooleanExtra("dari_vickith", false)) Lipat.datang(this, intent)
++    }
++
+     /// Asks for the fastest refresh rate of the screen at its current size.
+     /// Several phones keep apps at 60 Hz otherwise. The phone still decides,
+     /// for example in battery saver.
+@@ -63,6 +75,7 @@
+ 
+     override fun onPictureInPictureModeChanged(isInPictureInPictureMode: Boolean, newConfig: Configuration) {
+         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
++        if (isInPictureInPictureMode) Lipat.buang() // no film in the small window
+         channel?.invokeMethod("pip", isInPictureInPictureMode)
+     }
+ 
+@@ -75,6 +88,7 @@
+         super.configureFlutterEngine(flutterEngine)
+         voice = VoiceChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+         mic = MicChannel(this, flutterEngine.dartExecutor.binaryMessenger)
++        VickithChannel(this, flutterEngine.dartExecutor.binaryMessenger)
+         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, "nexus/share").setMethodCallHandler { call, result ->
+             if (call.method == "take") result.success(ShareActivity.take()) else result.notImplemented()
+         }
+--- a/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt
++++ b/apps/nexus_studio/android/app/src/main/kotlin/app/nexusstudio/nexus_studio/VickithChannel.kt
+@@ -0,0 +1,109 @@
++package app.nexusstudio.nexus_studio
++
++import android.app.Activity
++import android.app.ActivityOptions
++import android.content.ActivityNotFoundException
++import android.content.ClipData
++import android.content.Intent
++import android.net.Uri
++import android.system.Os
++import androidx.core.content.FileProvider
++import io.flutter.plugin.common.BinaryMessenger
++import io.flutter.plugin.common.MethodChannel
++import java.io.File
++
++/// Its own class, so it does not clash with the provider of share_plus.
++class VickithProvider : FileProvider()
++
++/// The ways to Vickith: with a finished video, or by the switch without one.
++class VickithChannel(private val activity: Activity, messenger: BinaryMessenger) {
++    private companion object {
++        const val APP = "app.nexusstudio.vickith"
++    }
++
++    /// Flutter shows its home page; before that there is nothing to unfold.
++    private var shown = false
++
++    init {
++        val channel = MethodChannel(messenger, "nexus/vickith")
++        Lipat.siap = { shown }
++        Lipat.selesai = { channel.invokeMethod("landed", null) }
++        channel.setMethodCallHandler { call, result ->
++            when (call.method) {
++                // Started by Vickith: the crystal is the opening.
++                "arrived" -> result.success(Lipat.sibuk)
++                "shown" -> {
++                    shown = true
++                    result.success(null)
++                }
++                "folding" -> result.success(Lipat.sibuk)
++                "installed" -> result.success(activity.packageManager.getLaunchIntentForPackage(APP) != null)
++                "open" -> {
++                    val path = call.argument<String>("path")
++                    Thread {
++                        try {
++                            val uri = FileProvider.getUriForFile(activity, "${activity.packageName}.vickith", hand(File(path!!)))
++                            val send = Intent(Intent.ACTION_SEND).setType("video/mp4").setPackage(APP)
++                                .putExtra(Intent.EXTRA_STREAM, uri)
++                                .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
++                                .apply { clipData = ClipData.newRawUri("", uri) }
++                            activity.runOnUiThread { travel(send, result) }
++                        } catch (e: Exception) {
++                            activity.runOnUiThread { result.error("open_failed", e.message, null) }
++                        }
++                    }.start()
++                }
++                // The switch on the home page: only the way there, no video.
++                "launch" -> {
++                    val there = activity.packageManager.getLaunchIntentForPackage(APP)?.component
++                    if (there == null) result.error("not_installed", "Vickith belum terpasang", null)
++                    else travel(Intent().setComponent(there).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK), result)
++                }
++                // Not on this phone yet: its page in the Play Store.
++                "store" -> {
++                    val shown = listOf("market://details?id=$APP", "https://play.google.com/store/apps/details?id=$APP").any {
++                        try {
++                            activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(it)))
++                            true
++                        } catch (_: ActivityNotFoundException) {
++                            false
++                        }
++                    }
++                    if (shown) result.success(true) else result.error("no_store", "Play Store tidak ada di HP ini", null)
++                }
++                else -> result.notImplemented()
++            }
++        }
++    }
++
++    /// Folds the screen into a crystal, then Vickith unfolds it.
++    private fun travel(intent: Intent, result: MethodChannel.Result) = Lipat.pergi(activity, null) { meeting ->
++        try {
++            activity.startActivity(
++                intent.putExtra("dari_velkith", true).putExtra(Lipat.TEMU, meeting),
++                ActivityOptions.makeCustomAnimation(activity, 0, 0).toBundle(),
++            )
++            @Suppress("DEPRECATION")
++            activity.overridePendingTransition(0, 0)
++            result.success(true)
++            true
++        } catch (e: Exception) {
++            result.error("open_failed", e.message, null)
++            false
++        }
++    }
++
++    /// The one folder Vickith may read. A link costs no space; a copy is made
++    /// only when the export lies on another storage.
++    private fun hand(video: File): File {
++        val dir = File(activity.cacheDir, "vickith").apply { mkdirs() }
++        dir.listFiles()?.forEach { it.delete() }
++        val out = File(dir, video.name)
++        try {
++            Os.link(video.path, out.path)
++        } catch (_: Exception) {
++            video.copyTo(out, overwrite = true)
++        }
++        return out
++    }
++}
+--- a/apps/nexus_studio/android/app/src/main/res/values-night-v31/styles.xml
++++ b/apps/nexus_studio/android/app/src/main/res/values-night-v31/styles.xml
+@@ -4,6 +4,8 @@
+          takes its place. -->
+     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+         <item name="android:windowBackground">@drawable/launch_background</item>
++        <!-- Opened by Vickith, its star stays until this app has drawn. From the launcher the splash is as before. -->
++        <item name="android:windowDisablePreview">true</item>
+         <item name="android:windowSplashScreenBackground">#07080B</item>
+         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
+     </style>
+--- a/apps/nexus_studio/android/app/src/main/res/values-v31/styles.xml
++++ b/apps/nexus_studio/android/app/src/main/res/values-v31/styles.xml
+@@ -4,6 +4,8 @@
+          takes its place. -->
+     <style name="LaunchTheme" parent="@android:style/Theme.Black.NoTitleBar">
+         <item name="android:windowBackground">@drawable/launch_background</item>
++        <!-- Opened by Vickith, its star stays until this app has drawn. From the launcher the splash is as before. -->
++        <item name="android:windowDisablePreview">true</item>
+         <item name="android:windowSplashScreenBackground">#07080B</item>
+         <item name="android:windowSplashScreenAnimatedIcon">@drawable/splash_empty</item>
+     </style>
+--- a/apps/nexus_studio/android/app/src/main/res/xml/vickith_paths.xml
++++ b/apps/nexus_studio/android/app/src/main/res/xml/vickith_paths.xml
+@@ -0,0 +1,2 @@
++<?xml version="1.0" encoding="utf-8"?>
++<paths><cache-path name="vickith" path="vickith/"/></paths>
+--- a/apps/nexus_studio/lib/main.dart
++++ b/apps/nexus_studio/lib/main.dart
+@@ -38,13 +38,24 @@
+   } catch (_) {
+     // Indonesian, the language of the code, is always there.
+   }
+-  runApp(const NexusStudioApp());
++  // Called by Vickith: its crystal unfolds into the home page, so the opening
++  // is left out.
++  var arrived = false;
++  try {
++    arrived = await const MethodChannel('nexus/vickith').invokeMethod<bool>('arrived') ?? false;
++  } catch (_) {
++    // Not on Android.
++  }
++  runApp(NexusStudioApp(arrived: arrived));
+ }
+ 
+ final navigatorKey = GlobalKey<NavigatorState>();
+ 
+ class NexusStudioApp extends StatefulWidget {
+-  const NexusStudioApp({super.key});
++  const NexusStudioApp({super.key, this.arrived = false});
++
++  /// Vickith brought the user here.
++  final bool arrived;
+   @override
+   State<NexusStudioApp> createState() => _NexusStudioAppState();
+ }
+@@ -52,16 +63,35 @@
+ class _NexusStudioAppState extends State<NexusStudioApp> {
+   AppController? _app;
+   Object? _error;
+-  bool _opened = false;
++  late bool _opened = widget.arrived;
+   int _turn = 0;
+ 
+   void _open() {
+     setState(() => _opened = true);
++    _begin();
++  }
++
++  void _begin() {
+     // The start is always busy; the watch begins with the app itself.
+     Smoothness.instance.start();
+     if (Ambience.instance.only == null) unawaited(SceneArt.warm(['sakura', 'gunung', 'bulan', 'gurun', 'dedalu', 'kota'].map(sceneOf)));
+   }
+ 
++  /// The page has to be complete before the crystal takes its picture: with the
++  /// projects, their covers and the switch.
++  Future<void> _shown(AppController? a) async {
++    try {
++      for (var i = 0; a != null && a.knownProjects == null && i < 40; i++) {
++        await Future<void>.delayed(const Duration(milliseconds: 50));
++      }
++      await WidgetsBinding.instance.endOfFrame;
++      await Future<void>.delayed(const Duration(milliseconds: 350));
++      await const MethodChannel('nexus/vickith').invokeMethod<void>('shown');
++    } catch (_) {
++      // Not on Android.
++    }
++  }
++
+   @override
+   void initState() {
+     super.initState();
+@@ -75,7 +105,16 @@
+         _app = a;
+         _turn = a.settings.nextArrival();
+       });
+-    }, onError: (Object e) => setState(() => _error = e));
++      if (widget.arrived) _begin();
++      _shown(a);
++    }, onError: (Object e) {
++      // The opening is what tells about a failed start.
++      setState(() {
++        _error = e;
++        _opened = false;
++      });
++      _shown(null);
++    });
+   }
+ 
+   @override
+--- a/apps/nexus_studio/lib/screens/dashboard.dart
++++ b/apps/nexus_studio/lib/screens/dashboard.dart
+@@ -6,6 +6,7 @@
+ import '../ui/glass.dart';
+ import '../ui/logo.dart';
+ import '../ui/theme.dart';
++import '../widgets/vickith_switch.dart';
+ import 'clipper_screen.dart';
+ import 'modern_screen.dart';
+ import 'news_screen.dart';
+@@ -65,6 +66,7 @@
+         padding: EdgeInsets.fromLTRB(phone ? 16 : 28, phone ? 8 : 20, phone ? 16 : 28, 120),
+         children: [
+           Arrive(0, frame: false, child: TopBar(title: phone ? null : 'Beranda', onNavigate: onNavigate)),
++          const Arrive(1, frame: false, child: VickithSwitch()),
+           const SizedBox(height: 18),
+           if (wide)
+             Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+--- a/apps/nexus_studio/lib/widgets/render_sheet.dart
++++ b/apps/nexus_studio/lib/widgets/render_sheet.dart
+@@ -13,6 +13,7 @@
+ import '../ui/theme.dart';
+ import 'export_check.dart';
+ import 'speed_report.dart';
++import 'vickith_panel.dart';
+ 
+ /// Asks for export options, starts the real FFmpeg render and shows the
+ /// progress modal. [onSeek] shows a moment of the timeline in the editor.
+@@ -392,6 +393,7 @@
+             ),
+           ],
+         ]),
++      if (job.state == RenderJobState.done) VickithPanel(path: job.outputPath),
+     ]);
+   }
+ }
+--- a/apps/nexus_studio/lib/widgets/vickith_panel.dart
++++ b/apps/nexus_studio/lib/widgets/vickith_panel.dart
+@@ -0,0 +1,97 @@
++import 'package:flutter/services.dart';
++
++import '../ui/glass.dart';
++import '../ui/m.dart';
++import '../ui/theme.dart';
++
++/// After an export: hands the finished video to Vickith, the companion app
++/// that improves its look, steadies it and makes it smaller. All on the phone.
++class VickithPanel extends StatefulWidget {
++  const VickithPanel({super.key, required this.path});
++  final String path;
++
++  @override
++  State<VickithPanel> createState() => _VickithPanelState();
++}
++
++class _VickithPanelState extends State<VickithPanel> with WidgetsBindingObserver {
++  static const _channel = MethodChannel('nexus/vickith');
++  bool? _installed;
++  bool _sending = false;
++
++  @override
++  void initState() {
++    super.initState();
++    WidgetsBinding.instance.addObserver(this);
++    _look();
++  }
++
++  @override
++  void dispose() {
++    WidgetsBinding.instance.removeObserver(this);
++    super.dispose();
++  }
++
++  /// It may have been installed meanwhile.
++  @override
++  void didChangeAppLifecycleState(AppLifecycleState state) {
++    if (state == AppLifecycleState.resumed) _look();
++  }
++
++  void _look() => _channel.invokeMethod<bool>('installed').then((v) {
++        if (mounted) setState(() => _installed = v ?? false);
++      }, onError: (_) {});
++
++  Future<void> _store() async {
++    try {
++      await _channel.invokeMethod<bool>('store');
++    } on PlatformException catch (e) {
++      if (mounted) toast(context, tr('Play Store tidak bisa dibuka: {0}', [e.message ?? e.code]), error: true);
++    }
++  }
++
++  Future<void> _open() async {
++    setState(() => _sending = true);
++    try {
++      await _channel.invokeMethod<bool>('open', {'path': widget.path});
++    } on PlatformException catch (e) {
++      if (mounted) toast(context, 'Vickith tidak bisa dibuka: ${e.message ?? e.code}', error: true);
++    } finally {
++      if (mounted) setState(() => _sending = false);
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final installed = _installed;
++    if (installed == null) return const SizedBox.shrink(); // not on Android
++    return Container(
++      margin: const EdgeInsets.only(top: 14),
++      padding: const EdgeInsets.all(14),
++      decoration: BoxDecoration(
++        borderRadius: BorderRadius.circular(16),
++        gradient: const LinearGradient(colors: [Color(0xFF2A2E36), Color(0xFF1D171B)]),
++        border: Border.all(color: const Color(0x55D9AEB8)),
++      ),
++      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++        const Text('Percantik dengan Vickith', style: TextStyle(color: NX.text, fontSize: 15, fontWeight: FontWeight.w600)),
++        const SizedBox(height: 4),
++        Text(
++          installed ? 'Warna mewah, getaran diredam, dan ukuran pas untuk WhatsApp.' : 'Aplikasi pendamping Velkith belum terpasang di HP ini.',
++          style: const TextStyle(color: Color(0xFFB4B5BA), fontSize: 13),
++        ),
++        const SizedBox(height: 12),
++        if (!installed)
++          GlassButton(label: 'Pasang Vickith', icon: Icons.download_rounded, style: GlassButtonStyle.primary, expand: true, onPressed: _store)
++        else
++          GlassButton(
++            label: _sending ? 'Membuka…' : 'Buka di Vickith',
++            icon: Icons.auto_awesome,
++            style: GlassButtonStyle.primary,
++            expand: true,
++            onPressed: _sending ? null : _open,
++          ),
++      ]),
++    );
++  }
++}
+--- a/apps/nexus_studio/lib/widgets/vickith_switch.dart
++++ b/apps/nexus_studio/lib/widgets/vickith_switch.dart
+@@ -0,0 +1,207 @@
++import 'dart:ui' as ui;
++
++import 'package:flutter/services.dart';
++
++import '../app_name.dart';
++import '../ui/glass.dart';
++import '../ui/logo.dart';
++import '../ui/m.dart';
++import '../ui/theme.dart';
++
++/// The switch between the two apps, on the home page: tap it or slide the
++/// knob, and Vickith opens. Coming back, the knob is on this side again.
++class VickithSwitch extends StatefulWidget {
++  const VickithSwitch({super.key});
++
++  @override
++  State<VickithSwitch> createState() => _VickithSwitchState();
++}
++
++class _VickithSwitchState extends State<VickithSwitch> with WidgetsBindingObserver {
++  static const _channel = MethodChannel('nexus/vickith');
++  static const _radius = BorderRadius.all(Radius.circular(20));
++  bool? _installed;
++  bool _going = false;
++
++  /// Where the knob is: 0 here, 1 at Vickith. Null when no finger holds it.
++  double? _held;
++
++  @override
++  void initState() {
++    super.initState();
++    WidgetsBinding.instance.addObserver(this);
++    _channel.setMethodCallHandler((c) async {
++      if (c.method == 'landed' && mounted) setState(() => _going = false);
++    });
++    _look();
++  }
++
++  @override
++  void dispose() {
++    WidgetsBinding.instance.removeObserver(this);
++    _channel.setMethodCallHandler(null);
++    super.dispose();
++  }
++
++  @override
++  void didChangeAppLifecycleState(AppLifecycleState state) {
++    if (state != AppLifecycleState.resumed) return;
++    // While the crystal unfolds, the knob waits at Vickith; it glides home when
++    // the page can be seen.
++    _channel.invokeMethod<bool>('folding').then((v) {
++      if (mounted && v != true) setState(() => _going = false);
++    }, onError: (_) {});
++    _look(); // It may have been installed meanwhile.
++  }
++
++  void _look() => _channel.invokeMethod<bool>('installed').then((v) {
++        if (mounted) setState(() => _installed = v ?? false);
++      }, onError: (_) {});
++
++  Future<void> _go() async {
++    if (_going) return;
++    if (_installed != true) {
++      try {
++        await _channel.invokeMethod<bool>('store');
++      } on PlatformException catch (e) {
++        if (mounted) toast(context, tr('Play Store tidak bisa dibuka: {0}', [e.message ?? e.code]), error: true);
++      }
++      return;
++    }
++    HapticFeedback.mediumImpact();
++    setState(() {
++      _held = null;
++      _going = true;
++    });
++    // The knob arrives first, then the screen is taken along.
++    if (!MediaQuery.disableAnimationsOf(context)) await Future<void>.delayed(NX.calm);
++    try {
++      await _channel.invokeMethod<bool>('launch');
++    } on PlatformException catch (e) {
++      if (!mounted) return;
++      setState(() => _going = false);
++      toast(context, tr('Vickith tidak bisa dibuka: {0}', [e.message ?? e.code]), error: true);
++    }
++  }
++
++  void _drop(DragEndDetails d) {
++    final v = d.primaryVelocity ?? 0;
++    if (v > 500 || (v > -500 && (_held ?? 0) > .5)) {
++      _go();
++    } else {
++      setState(() => _held = null);
++    }
++  }
++
++  @override
++  Widget build(BuildContext context) {
++    final installed = _installed;
++    if (installed == null) return const SizedBox.shrink(); // not on Android
++    final at = _held ?? (_going ? 1.0 : 0.0);
++    final still = _held != null || MediaQuery.disableAnimationsOf(context);
++    return Padding(
++      padding: const EdgeInsets.only(top: 16),
++      child: Semantics(
++        button: true,
++        label: tr(installed ? 'Pindah ke Vickith' : 'Pasang Vickith dari Play Store'),
++        excludeSemantics: true,
++        onTap: _go,
++        child: LayoutBuilder(
++          builder: (context, box) => GestureDetector(
++            behavior: HitTestBehavior.opaque,
++            onTap: _go,
++            onHorizontalDragStart: _going || !installed ? null : (_) => setState(() => _held = 0),
++            onHorizontalDragUpdate: _going || !installed ? null : (d) => setState(() => _held = ((_held ?? 0) + d.delta.dx / (box.maxWidth / 2)).clamp(0.0, 1.0)),
++            onHorizontalDragEnd: _going || !installed ? null : _drop,
++            onHorizontalDragCancel: () => setState(() => _held = null),
++            child: GlassPanel(
++              radius: 24,
++              padding: const EdgeInsets.all(5),
++              child: Stack(children: [
++                Positioned.fill(
++                  child: AnimatedAlign(
++                    duration: still ? Duration.zero : NX.calm,
++                    curve: NX.curve,
++                    alignment: Alignment(at * 2 - 1, 0),
++                    child: const FractionallySizedBox(
++                      widthFactor: .5,
++                      heightFactor: 1,
++                      child: GlassRim(radius: _radius, child: DecoratedBox(decoration: BoxDecoration(gradient: NX.steel, borderRadius: _radius))),
++                    ),
++                  ),
++                ),
++                Row(children: [
++                  Expanded(child: _Side(mark: const NexusMark(size: 22), name: appName, note: 'Edit video', lit: at < .5)),
++                  Expanded(child: _Side(mark: const VickithMark(width: 34), name: 'Vickith', note: installed ? 'Percantik video' : 'Ketuk untuk pasang', lit: at >= .5)),
++                ]),
++              ]),
++            ),
++          ),
++        ),
++      ),
++    );
++  }
++}
++
++class _Side extends StatelessWidget {
++  const _Side({required this.mark, required this.name, required this.note, required this.lit});
++  final Widget mark;
++  final String name;
++  final String note;
++  final bool lit;
++
++  @override
++  Widget build(BuildContext context) => Padding(
++        padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 8),
++        child: FittedBox(
++          fit: BoxFit.scaleDown,
++          child: Row(children: [
++            mark,
++            const SizedBox(width: 10),
++            Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
++              Text.own(name, style: NXText.h3.copyWith(fontWeight: FontWeight.w600, height: 1.25)),
++              Text(note, style: NXText.small.copyWith(height: 1.25, color: lit ? NX.text : NX.textDim)),
++            ]),
++          ]),
++        ),
++      );
++}
++
++/// The mark of Vickith: the V of this app and two blades that make a K.
++class VickithMark extends StatelessWidget {
++  const VickithMark({super.key, required this.width});
++  final double width;
++
++  @override
++  Widget build(BuildContext context) => CustomPaint(size: Size(width, width * .98 / 1.475), painter: const _VickithPainter());
++}
++
++class _VickithPainter extends CustomPainter {
++  const _VickithPainter();
++
++  static const _bright = [Color(0xFFFFFFFF), Color(0xFFDFE3EA), Color(0xFF9AA1AD)];
++  static const _dark = [Color(0xFFB9BFCA), Color(0xFF6D7481), Color(0xFF4A505B)];
++  static const _blades = <(List<Offset>, Offset, Offset, List<Color>)>[
++    ([Offset(0, 0), Offset(.24, 0), Offset(.5, .5), Offset(.5, .92)], Offset(0, 0), Offset(.42, .92), _bright),
++    ([Offset(1, 0), Offset(.76, 0), Offset(.5, .5), Offset(.5, .92)], Offset(1, 0), Offset(.6, .92), _dark),
++    ([Offset(1.225, 0), Offset(1.475, 0), Offset(1.035, .43), Offset(.79, .43)], Offset(1.4, 0), Offset(.85, .46), _bright),
++    ([Offset(.79, .46), Offset(1.035, .46), Offset(1.475, .92), Offset(1.215, .92)], Offset(.8, .46), Offset(1.4, .92), _dark),
++    ([Offset(.5, -.06), Offset(.5, .34), Offset(.345, .035)], Offset(.5, -.06), Offset(.5, .34), [Color(0xFFFFFFFF), Color(0xFFD9AEB8)]),
++    ([Offset(.5, -.06), Offset(.5, .34), Offset(.655, .035)], Offset(.5, -.06), Offset(.5, .34), [Color(0xFFD9B9C0), Color(0xFF7D5A64)]),
++  ];
++
++  @override
++  void paint(Canvas canvas, Size size) {
++    final s = size.width / 1.475;
++    Offset at(Offset p) => Offset(p.dx * s, (p.dy + .06) * s);
++    for (final (points, from, to, colors) in _blades) {
++      canvas.drawPath(
++        Path()..addPolygon([for (final p in points) at(p)], true),
++        Paint()..shader = ui.Gradient.linear(at(from), at(to), colors, colors.length == 3 ? const [0, .55, 1] : null),
++      );
++    }
++  }
++
++  @override
++  bool shouldRepaint(_VickithPainter old) => false;
++}
+--- a/apps/nexus_studio/test/vickith_switch_test.dart
++++ b/apps/nexus_studio/test/vickith_switch_test.dart
+@@ -0,0 +1,154 @@
++// The switch to Vickith on the home page. Screenshots with
++// --dart-define=AUDIT_OUT=<dir>.
++import 'dart:io';
++import 'dart:ui' as ui;
++
++import 'package:flutter/rendering.dart';
++import 'package:flutter/services.dart';
++import 'package:flutter_test/flutter_test.dart';
++import 'package:material_ui/material_ui.dart';
++import 'package:nexus_studio/ui/theme.dart';
++import 'package:nexus_studio/widgets/vickith_panel.dart';
++import 'package:nexus_studio/widgets/vickith_switch.dart';
++
++const _out = String.fromEnvironment('AUDIT_OUT');
++
++void main() {
++  const channel = MethodChannel('nexus/vickith');
++  final key = GlobalKey();
++  final calls = <String>[];
++  var installed = true;
++  var fails = false;
++  var folding = false;
++
++  setUp(() {
++    calls.clear();
++    installed = true;
++    fails = false;
++    folding = false;
++    TestDefaultBinaryMessengerBinding.instance.defaultBinaryMessenger.setMockMethodCallHandler(channel, (c) async {
++      calls.add(c.method);
++      if (c.method == 'launch' && fails) throw PlatformException(code: 'open_failed');
++      if (c.method == 'folding') return folding;
++      return c.method == 'installed' ? installed : true;
++    });
++  });
++
++  Future<void> show(WidgetTester t, {double width = 390, double letters = 1}) async {
++    t.view.devicePixelRatio = 1;
++    t.view.physicalSize = Size(width, 160);
++    t.platformDispatcher.textScaleFactorTestValue = letters;
++    addTearDown(t.view.reset);
++    addTearDown(t.platformDispatcher.clearTextScaleFactorTestValue);
++    await t.pumpWidget(RepaintBoundary(
++      key: key,
++      child: MaterialApp(debugShowCheckedModeBanner: false, theme: NX.theme(), home: const Scaffold(body: Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Column(children: [VickithSwitch()])))),
++    ));
++    await t.pumpAndSettle();
++  }
++
++  Future<void> shot(WidgetTester t, String name) async {
++    if (_out.isEmpty) return;
++    await t.runAsync(() async {
++      final b = key.currentContext!.findRenderObject()! as RenderRepaintBoundary;
++      final d = await (await b.toImage(pixelRatio: 2)).toByteData(format: ui.ImageByteFormat.png);
++      File('$_out/$name.png').writeAsBytesSync(d!.buffer.asUint8List());
++    });
++  }
++
++  double knob(WidgetTester t) => (t.widget<AnimatedAlign>(find.byType(AnimatedAlign)).alignment as Alignment).x;
++  int launches() => calls.where((c) => c == 'launch').length;
++
++  testWidgets('a tap opens Vickith once, and the knob comes back', (t) async {
++    await show(t);
++    await shot(t, 'switch_0');
++    expect(knob(t), -1);
++    await t.tap(find.text('Vickith'));
++    await t.tap(find.text('Vickith'));
++    await t.pumpAndSettle();
++    expect(launches(), 1);
++    expect(knob(t), 1);
++    await shot(t, 'switch_1');
++    for (final s in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused, AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
++      t.binding.handleAppLifecycleStateChanged(s);
++    }
++    await t.pumpAndSettle();
++    expect(knob(t), -1);
++  });
++
++  testWidgets('while the crystal unfolds the knob waits, then it glides home', (t) async {
++    await show(t);
++    await t.tap(find.text('Vickith'));
++    await t.pumpAndSettle();
++    folding = true;
++    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
++      t.binding.handleAppLifecycleStateChanged(s);
++    }
++    await t.pumpAndSettle();
++    expect(knob(t), 1);
++    await t.binding.defaultBinaryMessenger.handlePlatformMessage('nexus/vickith', const StandardMethodCodec().encodeMethodCall(const MethodCall('landed')), (_) {});
++    await t.pumpAndSettle();
++    expect(knob(t), -1);
++  });
++
++  testWidgets('sliding: far enough opens, a little does not', (t) async {
++    await show(t);
++    await t.timedDrag(find.text('Velkith'), const Offset(60, 0), const Duration(seconds: 1));
++    await t.pumpAndSettle();
++    expect((launches(), knob(t)), (0, -1));
++    await t.timedDrag(find.text('Velkith'), const Offset(170, 0), const Duration(seconds: 1));
++    await t.pumpAndSettle();
++    expect((launches(), knob(t)), (1, 1));
++  });
++
++  testWidgets('without Vickith it leads to the Play Store', (t) async {
++    installed = false;
++    await show(t);
++    await shot(t, 'switch_2');
++    await t.tap(find.text('Vickith'));
++    await t.pump(const Duration(milliseconds: 400));
++    expect(calls.where((c) => c != 'folding'), ['installed', 'store']);
++    // Installed there: the switch works at once on coming back.
++    installed = true;
++    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
++      t.binding.handleAppLifecycleStateChanged(s);
++    }
++    await t.pumpAndSettle();
++    await t.tap(find.text('Vickith'));
++    await t.pumpAndSettle();
++    expect(launches(), 1);
++    await t.pumpAndSettle(const Duration(seconds: 1));
++  });
++
++  testWidgets('the panel after an export leads there too, then opens', (t) async {
++    installed = false;
++    await t.pumpWidget(MaterialApp(theme: NX.theme(), home: const Scaffold(body: VickithPanel(path: '/v.mp4'))));
++    await t.pumpAndSettle();
++    await t.tap(find.text('Pasang Vickith'));
++    await t.pumpAndSettle();
++    expect(calls.where((c) => c != 'folding'), ['installed', 'store']);
++    installed = true;
++    for (final s in [AppLifecycleState.inactive, AppLifecycleState.resumed]) {
++      t.binding.handleAppLifecycleStateChanged(s);
++    }
++    await t.pumpAndSettle();
++    await t.tap(find.text('Buka di Vickith'));
++    await t.pumpAndSettle();
++    expect(calls.last, 'open');
++  });
++
++  testWidgets('a failure puts the knob back', (t) async {
++    fails = true;
++    await show(t);
++    await t.tap(find.text('Vickith'));
++    await t.pumpAndSettle();
++    expect((launches(), knob(t)), (1, -1));
++    await t.pumpAndSettle(const Duration(seconds: 1));
++  });
++
++  testWidgets('a small phone with large letters', (t) async {
++    await show(t, width: 320, letters: 1.3);
++    await shot(t, 'switch_3');
++    expect(t.takeException(), isNull);
++  });
++}
